@@ -1,3 +1,4 @@
+# Lint, typecheck, tests, build and the CommonJS check on Node 20, 22 and 24, through the shared workflow of exponentialcms-ci.
 name: CI
 
 on:
