@@ -66,8 +66,10 @@ export interface RealtimeOptions {
   lastEventId?: string;
   /** Backoff between tries: full jitter up to `min(maxDelayMs, baseDelayMs * 2^(n-1))` (500 ms, 30 s). */
   backoff?: { baseDelayMs?: number; maxDelayMs?: number };
-  /** A connection open this long (or one that delivered an event) resets the backoff (default 10 000 ms). */
+  /** A connection open this long resets the backoff and reconnects at once when it ends (default 10 000 ms). */
   stableAfterMs?: number;
+  /** The least wait before opening again a connection that lasted less than stableAfterMs (default 1000 ms). */
+  minReconnectDelayMs?: number;
   /** What a reconnect that cannot resume does: invalidate every query (default) or nothing. */
   onGap?: 'invalidate-all' | 'ignore';
   /** Treat the first connection as a gap too (for pages rendered long before they connect). Default false. */
@@ -76,7 +78,10 @@ export interface RealtimeOptions {
   batchMs?: number;
   /** Milliseconds the connection stays after the last listener left (default 5000). */
   lingerMs?: number;
-  /** Connect when the first query registers or a listener is added (default true); false: only by connect(). */
+  /**
+   * Connect when the first query registers or a listener is added. Default: true where a `document` exists (a
+   * browser), false elsewhere (server rendering never opens a stream by accident); pass true on a server that should.
+   */
   autoConnect?: boolean;
   /** Close the connection of a tab hidden this long (default 60 000; false: never); it resumes when shown. */
   hiddenDisconnectMs?: number | false;
@@ -136,6 +141,16 @@ function toRealtimeError(error: unknown): RealtimeError {
   return error instanceof RealtimeError ? error : new RealtimeError('NETWORK', error instanceof Error ? error.message : String(error), { retryable: true, cause: error });
 }
 
+/** A short, stable hash of a text (FNV-1a, 32 bits, hex). */
+function scopeHash(text: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0');
+}
+
 function sleep(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
     if (signal.aborted) {
@@ -179,7 +194,8 @@ export function createRealtime(options: RealtimeOptions): Realtime {
   const stableAfterMs = options.stableAfterMs ?? 10_000;
   const batchMs = Math.max(0, options.batchMs ?? 16);
   const lingerMs = Math.max(0, options.lingerMs ?? 5000);
-  const autoConnect = options.autoConnect ?? true;
+  const autoConnect = options.autoConnect ?? typeof (globalThis as { document?: unknown }).document !== 'undefined';
+  const minReconnectDelayMs = Math.max(0, options.minReconnectDelayMs ?? 1000);
   const hiddenDisconnectMs = options.hiddenDisconnectMs ?? 60_000;
   const coordinator = options.coordinator;
   const visibility =
@@ -192,6 +208,8 @@ export function createRealtime(options: RealtimeOptions): Realtime {
     }
   };
   const registry = createInvalidationRegistry(report);
+  // tabs share a connection only for the same end point and the same subscription
+  const coordinatorScope = scopeHash(`${transport.scope ?? transport.name}\n${request.document}\n${JSON.stringify(request.variables)}`);
   const eventListeners = new Set<(event: RealtimeEvent) => void>();
   const invalidateListeners = new Set<(batch: InvalidationBatch<RealtimeEvent>) => void>();
   const statusListeners = new Set<(status: RealtimeStatus) => void>();
@@ -280,7 +298,12 @@ export function createRealtime(options: RealtimeOptions): Realtime {
     }
   };
   const dispatch = (event: RealtimeEvent, share: boolean): void => {
-    setPosition(event.id, false);
+    if (event.id === undefined) {
+      // the position after this event is unknown: resuming from the old one would replay, or skip, events
+      lastEventId = undefined;
+    } else {
+      setPosition(event.id, false);
+    }
     if (share && coordinator?.leading) {
       coordinator.publish({ type: 'event', event });
     }
@@ -341,27 +364,40 @@ export function createRealtime(options: RealtimeOptions): Realtime {
         return;
       }
       if (failure && !failure.retryable) {
-        error = failure;
-        devtools('warning', 'realtime.error', `${failure.code}: ${failure.message}`);
-        setStatus('failed');
         run = undefined;
+        if (coordinator?.leading) {
+          coordinator.publish({ type: 'failed', code: failure.code, message: failure.message, status: failure.status ?? null });
+        }
+        fail(failure);
         return;
       }
       if (failure) {
         report(failure);
       }
-      const stable = delivered || (openedAt !== undefined && Date.now() - openedAt >= stableAfterMs);
-      if (stable) {
+      const stable = openedAt !== undefined && Date.now() - openedAt >= stableAfterMs;
+      if (stable || delivered) {
         attempt = 0;
-        if (!failure) {
-          continue;
-        }
+      }
+      if (stable && !failure) {
+        continue;
       }
       attempt++;
-      const wait = Math.max(failure?.retryAfterMs ?? 0, backoffDelay(attempt, backoff, options.random));
+      const wait = Math.max(failure?.retryAfterMs ?? 0, minReconnectDelayMs, backoffDelay(attempt, backoff, options.random));
       setStatus('reconnecting');
       await sleep(wait, signal);
     }
+  }
+
+  /** A refusal: stop here and, with a coordinator, leave the lead so no other tab tries the same in a loop. */
+  function fail(failure: RealtimeError): void {
+    error = failure;
+    devtools('warning', 'realtime.error', `${failure.code}: ${failure.message}`);
+    if (coordinator) {
+      active = false;
+      following = false;
+      coordinator.stop();
+    }
+    setStatus('failed');
   }
 
   const startLoop = (): void => {
@@ -397,6 +433,9 @@ export function createRealtime(options: RealtimeOptions): Realtime {
         dispatch(message.event, false);
       } else if (message.type === 'position') {
         setPosition(message.id, false);
+      } else if (message.type === 'failed') {
+        stopLoop();
+        fail(new RealtimeError(message.code, message.message, { status: message.status ?? undefined }));
       } else {
         gap(message.reason, false);
       }
@@ -413,7 +452,7 @@ export function createRealtime(options: RealtimeOptions): Realtime {
     }
     active = true;
     if (coordinator) {
-      coordinator.start(handlers);
+      coordinator.start(handlers, coordinatorScope);
     } else if (!paused) {
       startLoop();
     }

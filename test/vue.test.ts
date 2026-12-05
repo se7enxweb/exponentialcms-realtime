@@ -7,7 +7,7 @@ import { createRealtime } from '../src/index.js';
 import { REALTIME_KEY, createRealtimePlugin, provideRealtime, useInvalidate, useRealtime, useRealtimeEvents, useRealtimeInvalidations, useRealtimeStatus } from '../src/vue.js';
 import { FakeTransport, delay, waitFor } from './helpers.js';
 
-const quick = { batchMs: 5, lingerMs: 10, visibility: null, backoff: { baseDelayMs: 1, maxDelayMs: 5 } } as const;
+const quick = { batchMs: 5, lingerMs: 10, visibility: null, autoConnect: true, minReconnectDelayMs: 1, backoff: { baseDelayMs: 1, maxDelayMs: 5 } } as const;
 
 test('useInvalidate registers the tags of a ref, follows their changes and leaves with the scope', async () => {
   const transport = new FakeTransport();
@@ -50,17 +50,20 @@ test('useInvalidate registers the tags of a ref, follows their changes and leave
   realtime.close();
 });
 
-test('provide and the plugin give components the connection; events and invalidations reach their listeners', async () => {
+test('server rendering: provide and the plugin give components the connection, and nothing registers or connects', async () => {
   const transport = new FakeTransport();
+  // autoConnect: true on purpose, the worst case: still nothing may open during a server render
   const realtime = createRealtime({ transport, ...quick });
   const kinds: string[] = [];
-  const batches: string[] = [];
   let injected: unknown;
+  let status: unknown;
   const Child = defineComponent({
     setup() {
       injected = useRealtime();
+      useInvalidate(['ez-all', 'c58'], () => kinds.push('refetch'));
       useRealtimeEvents((event) => kinds.push(event.kind));
-      useRealtimeInvalidations((batch) => batches.push(batch.reason));
+      useRealtimeInvalidations((batch) => kinds.push(batch.reason));
+      status = useRealtimeStatus().value;
       return () => h('span', 'live');
     },
   });
@@ -70,14 +73,17 @@ test('provide and the plugin give components the connection; events and invalida
       return () => h(Child);
     },
   });
-  assert.equal(await renderToString(createSSRApp(Parent)), '<span>live</span>');
+  for (let i = 0; i < 3; i++) {
+    assert.equal(await renderToString(createSSRApp(Parent)), '<span>live</span>');
+  }
   assert.equal(injected, realtime);
-  await waitFor(() => transport.connections.length === 1);
-  transport.last.open();
-  transport.last.event({ id: '1.1', kind: 'update', tags: ['c1'] });
-  await waitFor(() => kinds.length === 1 && batches.length === 1);
-  assert.deepEqual(kinds, ['update']);
-  assert.deepEqual(batches, ['event']);
+  assert.equal(status, 'idle');
+  await delay(30);
+  assert.equal(transport.connections.length, 0, 'no stream opened by a server render');
+  assert.equal(realtime.status, 'idle');
+  realtime.invalidateAll();
+  await delay(20);
+  assert.deepEqual(kinds, [], 'no listener left behind by the renders');
 
   let fromPlugin: unknown;
   const app = createSSRApp(defineComponent({ setup: () => { fromPlugin = useRealtime(); return () => h('i'); } }));
@@ -89,5 +95,17 @@ test('provide and the plugin give components the connection; events and invalida
   const bare = createSSRApp(defineComponent({ setup: () => { useRealtime(); return () => h('i'); } }));
   bare.config.warnHandler = () => undefined;
   await assert.rejects(renderToString(bare), /provideRealtime/);
+  realtime.close();
+});
+
+test('createRealtime does not connect by itself where there is no document', async () => {
+  const transport = new FakeTransport();
+  const realtime = createRealtime({ transport, visibility: null, lingerMs: 10 });
+  realtime.register({ tags: ['c1'], invalidate: () => undefined });
+  realtime.onEvent(() => undefined);
+  await delay(20);
+  assert.equal(transport.connections.length, 0);
+  realtime.connect();
+  await waitFor(() => transport.connections.length === 1);
   realtime.close();
 });

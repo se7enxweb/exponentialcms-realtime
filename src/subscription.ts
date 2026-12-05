@@ -167,6 +167,8 @@ export interface ConnectOptions extends SubscriptionRequest {
  */
 export interface RealtimeTransport {
   readonly name: string;
+  /** The end point (its address), so tabs share a connection only to the same one. */
+  readonly scope?: string;
   connect(options: ConnectOptions): AsyncIterable<TransportMessage>;
 }
 

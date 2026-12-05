@@ -17,7 +17,8 @@ import type { RealtimeEvent } from './subscription.js';
 export type CoordinatorMessage =
   | { type: 'event'; event: RealtimeEvent }
   | { type: 'position'; id: string }
-  | { type: 'gap'; reason: 'gap' | 'reset' };
+  | { type: 'gap'; reason: 'gap' | 'reset' }
+  | { type: 'failed'; code: string; message: string; status: number | null };
 
 /**
  * What a coordinator tells the realtime connection: lead (open the connection), follow (close it, listen), and the
@@ -43,7 +44,9 @@ export interface CoordinatorHandlers {
  * ```
  */
 export interface TabCoordinator {
-  start(handlers: CoordinatorHandlers): void;
+  /** Starts; `scope` (the realtime connection passes a hash of its end point and subscription) keeps tabs with
+   * different subscriptions apart. */
+  start(handlers: CoordinatorHandlers, scope?: string): void;
   /** Sends a message to the other tabs (the leader does). */
   publish(message: CoordinatorMessage): void;
   /** Leaves: a leader gives the lead to another tab. */
@@ -86,7 +89,8 @@ export interface LockManagerLike {
  * ```
  */
 export interface TabCoordinatorOptions {
-  /** The name of the channel and the lock (default `exponential-realtime`; one per site and siteaccess). */
+  /** The name of the channel and the lock (default `exponential-realtime`); the realtime connection adds a hash of
+   * its end point and subscription, so only tabs with the same subscription share a connection. */
   name?: string;
   /** The BroadcastChannel constructor (default the global one). */
   BroadcastChannel?: new (name: string) => BroadcastChannelLike;
@@ -169,7 +173,8 @@ export function createTabCoordinator(options: TabCoordinatorOptions = {}): TabCo
       return;
     }
     if (data.kind === 'message' && data.message) {
-      if (!leading) {
+      // a refusal concerns every tab, also one that just took the lead
+      if (!leading || data.message.type === 'failed') {
         handlers?.message(data.message);
       }
       return;
@@ -209,23 +214,24 @@ export function createTabCoordinator(options: TabCoordinatorOptions = {}): TabCo
     get leading() {
       return leading;
     },
-    start(next) {
+    start(next, scope) {
       if (started) {
         return;
       }
       started = true;
       handlers = next;
+      const channelName = scope ? `${name}:${scope}` : name;
       if (!Channel) {
         lead();
         return;
       }
-      channel = new Channel(name);
+      channel = new Channel(channelName);
       channel.onmessage = onMessage;
       handlers.follow();
       if (locks) {
         lockAbort = new AbortController();
         locks
-          .request(`${name}:leader`, { mode: 'exclusive', signal: lockAbort.signal }, () => {
+          .request(`${channelName}:leader`, { mode: 'exclusive', signal: lockAbort.signal }, () => {
             if (!started) {
               return Promise.resolve();
             }

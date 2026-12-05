@@ -105,7 +105,7 @@ useEffect(() => { const r = refreshRouterOn(realtime, router, pageTags); return 
 
 // Nuxt (client plugin): refreshNuxtData by key
 import { bindNuxtData } from '@exponentialcms/realtime/nuxt';
-const nuxtData = bindNuxtData(realtime, refreshNuxtData);
+const nuxtData = bindNuxtData(realtime, (keys) => nuxtApp.runWithContext(() => refreshNuxtData(keys)));
 nuxtData.track('news', data.value?.cacheTags);
 
 // SvelteKit: depends() in the load, invalidate() in the layout
@@ -123,7 +123,10 @@ import { clientTransport } from '@exponentialcms/realtime';
 import { createEventRelay } from '@exponentialcms/realtime/server';
 
 const client = createClient({ url: 'https://www.example.com', auth: apiKey(process.env.EXPONENTIAL_PUBLIC_KEY!) });
-const relay = createEventRelay({ transport: clientTransport(client) });
+const relay = createEventRelay({
+  transport: clientTransport(client),
+  authorize: (request) => request.headers.get('Sec-Fetch-Site') === 'same-origin', // a same-origin GET has no Origin
+});
 export const GET = (request: Request) => relay.handler(request);
 
 // the browser
@@ -147,13 +150,15 @@ const realtime = createRealtime({ transport: sseTransport({ url: '/api/realtime'
 | `./vue` | `createRealtimePlugin`, `provideRealtime`, `useRealtime`, `useInvalidate`, `useRealtimeStatus`, `useRealtimeEvents`, `useRealtimeInvalidations`, `REALTIME_KEY` |
 | `./tanstack` | `bindTanStackQuery`, `tanStackTagsOf` |
 | `./swr` | `bindSWR` |
-| `./next` | `refreshRouterOn`, `bindRevalidateTag` |
+| `./next` | `refreshRouterOn`, `bindRevalidateTag` (with `profile` for Next.js 16; inside a request scope only) |
 | `./nuxt` | `bindNuxtData` |
 | `./sveltekit` | `dependencyKeys`, `bindSvelteKit`, `DEPENDENCY_SCHEME` |
-| `./server` | `createEventRelay` |
+| `./server` | `createEventRelay` (`authorize`, `audience`, `cors`, `clientKey`/`maxPerClient`, `maxQueuedChunks`, `upstreamRetryMs`, `project`, `replay`), `comparePositions` |
 
 ## Security notes
 
+- **Nothing opens during server rendering.** Without a `document` the connection waits for `autoConnect: true` or
+  `connect()`, and the Vue composables register after mount only.
 - **Keys never in browsers.** A browser connects anonymously (`AnonymousSubscriptions=enabled`, the Anonymous role's
   rights), with the site's session cookie, with a user's own token, or to the relay. The relay holds the key.
 - **The server filters per user.** The kernel sends an event only when the subscriber may read its content at that

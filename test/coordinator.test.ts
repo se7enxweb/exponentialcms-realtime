@@ -1,10 +1,10 @@
 /** One connection per browser: leader election with fake Web Locks and with heartbeats over a fake BroadcastChannel. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createRealtime, createTabCoordinator, type CoordinatorMessage } from '../src/index.js';
+import { RealtimeError, createRealtime, createTabCoordinator, type CoordinatorMessage } from '../src/index.js';
 import { FakeTransport, delay, fakeBroadcast, fakeLocks, waitFor } from './helpers.js';
 
-const quick = { backoff: { baseDelayMs: 1, maxDelayMs: 5 }, lingerMs: 10, batchMs: 5, visibility: null } as const;
+const quick = { backoff: { baseDelayMs: 1, maxDelayMs: 5 }, lingerMs: 10, batchMs: 5, visibility: null, autoConnect: true, minReconnectDelayMs: 1 } as const;
 
 test('with Web Locks: one tab leads and connects, the others get its events and invalidate their own queries', async () => {
   const Channel = fakeBroadcast();
@@ -87,4 +87,44 @@ test('without locks: two tabs that claim at once settle on the lower id', async 
   x.stop();
   y.stop();
   y.stop();
+});
+
+test('a refusal stops every tab: the leader releases the lock and tells the followers, nobody retries', async () => {
+  const Channel = fakeBroadcast();
+  const locks = fakeLocks();
+  const tabs = ['t0', 't1'].map((id) => {
+    const transport = new FakeTransport();
+    const realtime = createRealtime({ transport, ...quick, coordinator: createTabCoordinator({ BroadcastChannel: Channel, locks, id }) });
+    realtime.register({ tags: ['c1'], invalidate: () => undefined });
+    return { transport, realtime };
+  });
+  const [a, b] = tabs;
+  assert.ok(a && b);
+  await waitFor(() => a.transport.connections.length === 1);
+  await waitFor(() => b.realtime.status === 'follower');
+  a.transport.last.queue.fail(new RealtimeError('FORBIDDEN', 'Sign in to subscribe', { status: 403 }));
+  await waitFor(() => a.realtime.status === 'failed' && b.realtime.status === 'failed', 1000, 'both failed');
+  assert.equal(b.realtime.error?.code, 'FORBIDDEN');
+  assert.equal(b.realtime.error?.status, 403);
+  await delay(40);
+  assert.equal(b.transport.connections.length, 0, 'the follower does not try the same');
+  // the lock is free again: a tab that connects on purpose leads at once
+  b.realtime.connect();
+  await waitFor(() => b.transport.connections.length === 1, 1000, 'connect() after the refusal');
+  a.realtime.close();
+  b.realtime.close();
+});
+
+test('tabs with different subscriptions do not share a connection', async () => {
+  const Channel = fakeBroadcast();
+  const locks = fakeLocks();
+  const news = new FakeTransport();
+  const shop = new FakeTransport();
+  const one = createRealtime({ transport: news, ...quick, subscription: { subtreeId: 60 }, coordinator: createTabCoordinator({ BroadcastChannel: Channel, locks, id: 'n' }) });
+  const two = createRealtime({ transport: shop, ...quick, subscription: { subtreeId: 70 }, coordinator: createTabCoordinator({ BroadcastChannel: Channel, locks, id: 's' }) });
+  one.onEvent(() => undefined);
+  two.onEvent(() => undefined);
+  await waitFor(() => news.connections.length === 1 && shop.connections.length === 1, 1000, 'each leads its own');
+  one.close();
+  two.close();
 });

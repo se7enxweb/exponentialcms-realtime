@@ -80,6 +80,7 @@ export function autoTransport(options: AutoTransportOptions): RealtimeTransport 
     get name() {
       return mode;
     },
+    scope: sse.scope ?? ws?.scope ?? 'auto',
     connect: run,
   };
 }

@@ -5,7 +5,7 @@ import { createClient, apiKey } from '@exponentialcms/client';
 import { clientTransport, createRealtime, sseTransport, type RealtimeEvent } from '../src/index.js';
 import { READ_KEY, SUBSCRIBE, delay, mock, waitFor } from './helpers.js';
 
-const quick = { backoff: { baseDelayMs: 1, maxDelayMs: 20 }, lingerMs: 10, batchMs: 5, visibility: null } as const;
+const quick = { backoff: { baseDelayMs: 1, maxDelayMs: 20 }, lingerMs: 10, batchMs: 5, visibility: null, autoConnect: true, minReconnectDelayMs: 1 } as const;
 
 // the mock's ContentEvent has no purgeTags yet: the tags come from the ids (tagsForEvent)
 const subscription = { purgeTags: false } as const;

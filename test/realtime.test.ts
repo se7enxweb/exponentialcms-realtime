@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { RealtimeError, createRealtime, type InvalidationBatch, type RealtimeEvent, type RealtimeStatus } from '../src/index.js';
 import { FakeTransport, FakeVisibility, delay, waitFor } from './helpers.js';
 
-const quick = { backoff: { baseDelayMs: 1, maxDelayMs: 5 }, lingerMs: 10, batchMs: 5, visibility: null, random: () => 1 } as const;
+const quick = { backoff: { baseDelayMs: 1, maxDelayMs: 5 }, lingerMs: 10, batchMs: 5, visibility: null, autoConnect: true, minReconnectDelayMs: 1, random: () => 1 } as const;
 
 test('connects with the first registration, not before, and invalidates exactly the matching queries once per batch', async () => {
   const transport = new FakeTransport();
@@ -202,5 +202,43 @@ test('manual invalidation, listeners that throw, and devtools reports', async ()
   assert.ok(notes.some((n) => n.type === 'realtime.status' && n.message === 'fake: open'));
   assert.ok(notes.some((n) => n.type === 'realtime.invalidate' && /manual: 1 query for c2/.test(n.message)));
   assert.equal(realtime.transportName, 'fake');
+  realtime.close();
+});
+
+test('a short stream that ends normally waits minReconnectDelayMs; one that lasted stableAfterMs reconnects at once', async () => {
+  const transport = new FakeTransport();
+  const realtime = createRealtime({ ...quick, transport, minReconnectDelayMs: 80, stableAfterMs: 40 });
+  realtime.onEvent(() => undefined);
+  await waitFor(() => transport.connections.length === 1);
+  transport.last.open();
+  transport.last.event({ id: '1.1', tags: ['c1'] });
+  transport.last.queue.end();
+  const ended = Date.now();
+  await waitFor(() => transport.connections.length === 2);
+  assert.ok(Date.now() - ended >= 70, 'an event alone does not make a stream stable');
+  transport.last.open();
+  await delay(50);
+  transport.last.queue.end();
+  const stableEnd = Date.now();
+  await waitFor(() => transport.connections.length === 3);
+  assert.ok(Date.now() - stableEnd < 60, 'a stream that lasted stableAfterMs reopens at once');
+  realtime.close();
+});
+
+test('an event without an id forgets the position: the next reconnect is a gap', async () => {
+  const transport = new FakeTransport();
+  const realtime = createRealtime({ ...quick, transport, lastEventId: '5.5' });
+  const calls: string[] = [];
+  realtime.register({ tags: ['c9'], invalidate: () => calls.push('c9') });
+  await waitFor(() => transport.connections.length === 1);
+  assert.equal(transport.last.options.lastEventId, '5.5');
+  transport.last.open();
+  transport.last.event({ tags: ['c1'] });
+  await waitFor(() => realtime.lastEventId === undefined);
+  transport.last.queue.fail(new RealtimeError('WS_CLOSED', 'dropped', { retryable: true, phase: 'stream' }));
+  await waitFor(() => transport.connections.length === 2);
+  assert.equal(transport.last.options.lastEventId, undefined);
+  transport.last.open();
+  await waitFor(() => calls.length === 1, 1000, 'the gap');
   realtime.close();
 });

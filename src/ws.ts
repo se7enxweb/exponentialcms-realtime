@@ -138,6 +138,7 @@ export function wsTransport(options: WsTransportOptions): RealtimeTransport {
   const url = checkSecureUrl(options.url.replace(/^http/, 'ws'), 'wss:', 'ws:', options.allowInsecure);
   return {
     name: 'ws',
+    scope: url.href,
     connect(connect: ConnectOptions): AsyncIterable<TransportMessage> {
       return run(connect);
     },

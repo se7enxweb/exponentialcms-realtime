@@ -22,8 +22,9 @@ export const realtime = createRealtime({
 });
 ```
 
-Make one per app and share it. It connects with the first registration and closes five seconds after the last one
-leaves (`lingerMs`).
+Make one per app and share it. In a browser it connects with the first registration and closes five seconds after
+the last one leaves (`lingerMs`). Where there is no `document` (server rendering, a Node process) it connects only
+with `autoConnect: true` or `realtime.connect()`, so rendering a page on the server never opens a stream.
 
 ## 2. Who may subscribe
 
@@ -87,6 +88,8 @@ server already sends only what the subscriber may read).
 
 - The kernel ends every stream after `SubscriptionMaxDuration` (280 s) with its position; the connection opens again
   at once with `Last-Event-ID` and gets every event since.
+- A stream that ended sooner than `stableAfterMs` (10 s) is opened again after at least `minReconnectDelayMs` (1 s).
+- An event without a position (over a WebSocket today) forgets the stored one, so the next reconnect is a gap.
 - A dropped connection waits with backoff (full jitter, 500 ms doubling up to 30 s; the server's `Retry-After` for
   429) and never gives up on network errors, 5xx or `SUBSCRIPTION_LIMIT`.
 - The position is in `realtime.lastEventId`. Keep it across page loads to resume there:
@@ -125,13 +128,29 @@ import { createEventRelay } from '@exponentialcms/realtime/server';
 const client = createClient({ url: 'https://www.example.com', auth: apiKey(process.env.EXPONENTIAL_PUBLIC_KEY!) });
 export const relay = createEventRelay({
   transport: clientTransport(client),
-  authorize: (request) => request.headers.get('Origin') === 'https://app.example.com',
+  // a same-origin GET (what EventSource and this package send) carries no Origin header: use Sec-Fetch-Site,
+  // which browsers set on every request, or your app's own session
+  authorize: (request) => request.headers.get('Sec-Fetch-Site') === 'same-origin' || hasSession(request),
+  clientKey: (request) => request.headers.get('CF-Connecting-IP') ?? undefined, // behind Cloudflare
 });
 export const GET = (request: Request) => relay.handler(request);
+export const OPTIONS = GET; // only needed with cors
 ```
 
+- Without `authorize` the relay warns at start; pass `audience: 'public'` when any visitor may listen (a public
+  site: the tags say only that something changed).
+- Browsers on another origin need `cors: { origin: ['https://shop.example.org'] }`: the relay answers the preflight
+  and sets `Access-Control-Allow-Origin` for those origins only, and refuses other origins with 403.
+- `maxPerClient` (10) limits the streams per client as `clientKey(request)` names it. A Web Request carries no socket
+  address: take it from your platform, and trust a forwarded header only when your own proxy sets it.
+- A browser that stops reading is dropped after `maxQueuedChunks` (256) queued messages; it resumes when it reads
+  again.
+- A refused upstream (a wrong or revoked key) ends the browser streams with `event: error` and answers 503 with
+  Retry-After; it is tried again after `upstreamRetryMs` (30 s), not on every request.
+
 - The upstream opens with the first browser and stays open; browsers get `{ id, event, purgeTags }` only.
-- Browsers resume with `Last-Event-ID` from a buffer of the last 1000 events; older ones get `event: reset`.
+- Browsers resume with `Last-Event-ID` from a buffer of the last 1000 events (positions compared as numbers, so a
+  position between two buffered events resumes too); older ones get `event: reset`.
 - `maxConnections` (1000) answers 503 past it; `maxDurationMs` (280 s) recycles browser streams.
 - It needs a runtime that keeps a process alive (Node, a container, Velocity, a long-running edge worker). On
   serverless functions that end after each request, use webhooks instead (section 9).
@@ -173,6 +192,8 @@ useInvalidate(query.cacheTags, () => query.refresh());
 const status = useRealtimeStatus();
 ```
 
+In a component the composables register after mount, so server rendering registers nothing and opens no stream.
+
 ### TanStack Query
 
 Return the `ClientResult` from the `queryFn` (its `cacheTags` are then in the data), or set `meta: { cacheTags }`:
@@ -182,7 +203,9 @@ bindTanStackQuery(realtime, queryClient);
 useQuery({ queryKey: ['news'], queryFn: () => client.execute(NewsQuery) });
 ```
 
-One `invalidateQueries({ predicate })` per batch; queries without tags are never touched.
+One `invalidateQueries({ predicate })` per batch; queries without tags are never touched. A `queryFn` that returns
+only `result.data` drops the tags: either return the whole `ClientResult` and `select: (r) => r.data`, or keep the
+tags in `meta` from the start (`meta: { cacheTags: ['ez-all', 'c58'] }`) when you know them.
 
 ### SWR
 
@@ -196,16 +219,20 @@ useSWR('news', () => client.execute(NewsQuery));
 
 - In the browser: `refreshRouterOn(realtime, router, pageTags)` calls `router.refresh()` when the tags the page was
   rendered with are named. Pass the tags from the server component to a client component as a prop.
-- On the server: `bindRevalidateTag(realtime, { revalidateTag, prefix })` drops tags of the Next.js data cache from
-  a long-lived process. On Vercel and other serverless hosts use the signed webhook route of `@exponentialcms/next`.
+- On the server: `bindRevalidateTag(realtime, { revalidateTag, prefix, profile })` calls `revalidateTag(tag)`, or
+  `revalidateTag(tag, profile)` on Next.js 16 (`profile: 'max'`). Next.js accepts `revalidateTag` only inside a
+  request scope (a route handler, a server action); called from a background listener it throws (reported to
+  `onError`). So this is for a custom server or a cache of your own. For a Next.js deployment use the signed webhook
+  route of `@exponentialcms/next`: the kernel calls it inside a request and retries until delivered.
 
 ### Nuxt
 
 ```ts
 // plugins/realtime.client.ts
-export default defineNuxtPlugin(() => {
+export default defineNuxtPlugin((nuxtApp) => {
   const realtime = createRealtime({ transport: sseTransport({ url: '/api/realtime', method: 'GET' }) });
-  return { provide: { nuxtData: bindNuxtData(realtime, refreshNuxtData) } };
+  // the refresh runs from an event, outside Nuxt's context: runWithContext gives it the app
+  return { provide: { nuxtData: bindNuxtData(realtime, (keys) => nuxtApp.runWithContext(() => refreshNuxtData(keys))) } };
 });
 // a page
 const { data } = await useAsyncData('news', () => client.execute(NewsQuery));

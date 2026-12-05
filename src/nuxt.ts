@@ -44,9 +44,10 @@ export interface NuxtDataBinding {
  * import { createRealtime, sseTransport } from '@exponentialcms/realtime';
  * import { bindNuxtData } from '@exponentialcms/realtime/nuxt';
  *
- * export default defineNuxtPlugin(() => {
+ * export default defineNuxtPlugin((nuxtApp) => {
  *   const realtime = createRealtime({ transport: sseTransport({ url: '/api/realtime' }) });
- *   return { provide: { nuxtData: bindNuxtData(realtime, refreshNuxtData) } };
+ *   // the refresh runs from an event, outside Nuxt's context: runWithContext gives it the app
+ *   return { provide: { nuxtData: bindNuxtData(realtime, (keys) => nuxtApp.runWithContext(() => refreshNuxtData(keys))) } };
  * });
  *
  * // a page

@@ -24,6 +24,7 @@ test('an anonymous subscription opens a stream, or is refused with FORBIDDEN or 
   const realtime = createRealtime({
     transport: sseTransport({ url: `${url ?? ''}/api/graphql/subscribe` }),
     visibility: null,
+    autoConnect: true,
     backoff: { baseDelayMs: 500, maxDelayMs: 2000 },
   });
   realtime.onEvent(() => undefined);
@@ -44,6 +45,7 @@ test('with a read key the stream opens with the default subscription (purgeTags 
   const realtime = createRealtime({
     transport: sseTransport({ url: `${url ?? ''}/api/graphql/subscribe`, headers: { Authorization: `Bearer ${key ?? ''}` } }),
     visibility: null,
+    autoConnect: true,
   });
   realtime.onEvent(() => undefined);
   await settle(realtime);

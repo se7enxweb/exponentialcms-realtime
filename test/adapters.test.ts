@@ -11,7 +11,7 @@ import { FakeTransport, delay, waitFor } from './helpers.js';
 
 function setup(): { realtime: Realtime; transport: FakeTransport; ready: Promise<void> } {
   const transport = new FakeTransport();
-  const realtime = createRealtime({ transport, batchMs: 5, lingerMs: 10, visibility: null, backoff: { baseDelayMs: 1, maxDelayMs: 5 } });
+  const realtime = createRealtime({ transport, batchMs: 5, lingerMs: 10, visibility: null, autoConnect: true, minReconnectDelayMs: 1, backoff: { baseDelayMs: 1, maxDelayMs: 5 } });
   const ready = (async () => {
     await waitFor(() => transport.connections.length === 1, 1000, 'a connection');
     transport.last.open();
@@ -84,7 +84,7 @@ test('Next.js: router.refresh once per batch for the page tags; revalidateTag wi
   let refreshes = 0;
   const registration = refreshRouterOn(realtime, { refresh: () => refreshes++ }, ['ez-all', 'c58', 'pl2']);
   const revalidated: string[] = [];
-  const stop = bindRevalidateTag(realtime, { revalidateTag: (tag) => void revalidated.push(tag), prefix: 'site:', max: 3 });
+  const stop = bindRevalidateTag(realtime, { revalidateTag: (tag: string) => void revalidated.push(tag), prefix: 'site:', max: 3 });
   await ready;
   transport.last.event({ id: '1.1', tags: ['c58', 'dq'] });
   transport.last.event({ id: '1.2', tags: ['pl2'] });
@@ -155,6 +155,21 @@ test('SvelteKit: dependency keys for depends(), invalidate once per batch for th
   realtime.invalidateAll();
   await waitFor(() => predicates.length === 2);
   assert.deepEqual(urls.map(predicates[1] ?? (() => false)), [true, true, true, false]);
+  stop();
+  realtime.close();
+});
+
+test('Next.js 16: bindRevalidateTag passes the profile as the second argument', async () => {
+  const { realtime, transport, ready } = setup();
+  const calls: unknown[][] = [];
+  const revalidateTag16 = (tag: string, profile: string | { expire?: number }): void => {
+    calls.push([tag, profile]);
+  };
+  const stop = bindRevalidateTag(realtime, { revalidateTag: revalidateTag16, profile: 'max' });
+  await ready;
+  transport.last.event({ id: '1.1', tags: ['c58'] });
+  await waitFor(() => calls.length === 1);
+  assert.deepEqual(calls[0], ['c58', 'max']);
   stop();
   realtime.close();
 });

@@ -150,3 +150,15 @@ test('GET puts the document in the address; http to a host that is not local is 
   assert.doesNotThrow(() => sseTransport({ url: 'http://test.internal/x', allowInsecure: true }));
   assert.throws(() => sseTransport({ url: 'ftp://www.example.com/' }), RealtimeError);
 });
+
+test('only id lines move the position (not "id:" inside other lines); a line past maxLineLength ends the stream', async () => {
+  const tricky = await collect(
+    sseTransport({
+      url: SUBSCRIBE,
+      fetch: async () => streamResponse([': abcdid: 9.9\n\n', 'data: x id: 9.8\nevent: other\n\n', 'xid: 9.7\n\n', ': heartbeat\nid: 2.2\n\n']),
+    }),
+  );
+  assert.deepEqual(tricky.positions, ['2.2']);
+  const long = await collect(sseTransport({ url: SUBSCRIBE, maxLineLength: 2048, fetch: async () => streamResponse([': subscribed\n\n', `data: ${'x'.repeat(1500)}`, 'y'.repeat(1000)], {}, true) }));
+  assert.ok(long.error instanceof RealtimeError && long.error.code === 'INVALID_RESPONSE' && long.error.phase === 'stream');
+});

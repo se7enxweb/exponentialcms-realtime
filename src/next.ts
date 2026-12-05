@@ -50,16 +50,39 @@ export function refreshRouterOn(realtime: Realtime, router: RouterLike, tags: re
 }
 
 /**
+ * A cache-life profile of Next.js 16 (`'max'`, `'hours'`, or `{ expire: seconds }`).
+ *
+ * @example
+ * ```ts
+ * const profile: RevalidateProfile = 'max';
+ * ```
+ */
+export type RevalidateProfile = string | { expire?: number; revalidate?: number; stale?: number };
+
+/**
+ * `revalidateTag` of `next/cache`: one argument (Next.js 14 and 15) or two (Next.js 16: the tag and a profile).
+ *
+ * @example
+ * ```ts
+ * import { revalidateTag } from 'next/cache';
+ * const drop: RevalidateTagLike = revalidateTag;
+ * ```
+ */
+export type RevalidateTagLike = ((tag: string) => unknown) | ((tag: string, profile: RevalidateProfile) => unknown);
+
+/**
  * Options of {@link bindRevalidateTag}.
  *
  * @example
  * ```ts
- * const options: RevalidateBindingOptions = { revalidateTag, prefix: 'site:' };
+ * const options: RevalidateBindingOptions = { revalidateTag, prefix: 'site:', profile: 'max' };
  * ```
  */
 export interface RevalidateBindingOptions {
   /** `revalidateTag` of `next/cache`, or any function that drops a tag of your cache. */
-  revalidateTag: (tag: string) => void | Promise<void>;
+  revalidateTag: RevalidateTagLike;
+  /** The profile Next.js 16 asks for as the second argument (`'max'` there); left out: one argument. */
+  profile?: RevalidateProfile;
   /** The prefix your tags carry (`tagsOf(result, { prefix })` of `@exponentialcms/next`). */
   prefix?: string;
   /** More tags than this in one batch become `ez-all` (default 128). */
@@ -69,9 +92,12 @@ export interface RevalidateBindingOptions {
 
 /**
  * Drops the tags of every batch from the Next.js cache (`revalidateTag(prefix + tag)`), and `ez-all` after a gap or
- * a cache clear. Use it in a long-lived Node process next to the app (a custom server, a worker with a server's
- * client): serverless functions cannot hold a connection, and there the signed webhook route of
- * `@exponentialcms/next` (`createRevalidateHandler`) does the same job. Returns a function that stops it.
+ * a cache clear. Next.js accepts `revalidateTag` only inside a request scope (a route handler, a server action);
+ * called from a background listener it throws, which `onError` receives. So this binding suits a custom server that
+ * runs the listener inside its own request handling, or a cache of your own. For a Next.js deployment the
+ * recommended way is the signed webhook route of `@exponentialcms/next` (`createRevalidateHandler`): the kernel
+ * calls it, inside a request, and retries until delivered. Pass `profile` on Next.js 16 (`'max'`). Returns a function
+ * that stops it.
  *
  * @param realtime - The connection (on a server: `clientTransport(client)` with a key).
  * @param options - See {@link RevalidateBindingOptions}.
@@ -81,7 +107,7 @@ export interface RevalidateBindingOptions {
  * import { revalidateTag } from 'next/cache';
  * import { bindRevalidateTag } from '@exponentialcms/realtime/next';
  *
- * bindRevalidateTag(realtime, { revalidateTag });
+ * bindRevalidateTag(realtime, { revalidateTag, profile: 'max' }); // Next.js 16; leave profile out on 14 and 15
  * ```
  */
 export function bindRevalidateTag(realtime: Realtime, options: RevalidateBindingOptions): () => void {
@@ -91,7 +117,11 @@ export function bindRevalidateTag(realtime: Realtime, options: RevalidateBinding
     const tags = batch.all || batch.tags.size > max ? ['ez-all'] : [...batch.tags];
     for (const tag of tags) {
       void Promise.resolve()
-        .then(() => options.revalidateTag(prefix + tag))
+        .then(() =>
+          options.profile === undefined
+            ? (options.revalidateTag as (tag: string) => unknown)(prefix + tag)
+            : (options.revalidateTag as (tag: string, profile: RevalidateProfile) => unknown)(prefix + tag, options.profile),
+        )
         .catch((error: unknown) => options.onError?.(error));
     }
   });

@@ -34,7 +34,12 @@ export interface SseTransportOptions {
   onUnauthorized?: () => boolean | Promise<boolean>;
   /** Allow `http:` to a host that is not local (default false: an event stream says what changes on the site). */
   allowInsecure?: boolean;
+  /** The longest line of the stream (default 1 MiB characters); a longer one ends the stream with INVALID_RESPONSE. */
+  maxLineLength?: number;
 }
+
+/** The longest id kept (the kernel's positions are about 20 characters). */
+const MAX_ID = 256;
 
 const LOCAL = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/;
 
@@ -83,10 +88,12 @@ async function refusalOf(response: Response): Promise<{ code: string | undefined
  * id of a chunk only when the next chunk is asked for, that is after every event of that chunk was handled. The
  * kernel's id-only messages (a heartbeat after skipped events, `: reconnect` at the end) are read this way.
  */
-function trackIds(body: ReadableStream<Uint8Array>, onCommitted: (id: string) => void): { stream: ReadableStream<Uint8Array>; flush(): void } {
+function trackIds(body: ReadableStream<Uint8Array>, onCommitted: (id: string) => void, maxLineLength: number): { stream: ReadableStream<Uint8Array>; flush(): void } {
   const reader = body.getReader();
   const decoder = new TextDecoder();
+  // only an id line is kept (at most MAX_ID characters); of every other line only its length is counted
   let line = '';
+  let length = 0;
   let pendingId: string | undefined;
   let blockId: string | undefined;
   let chunkLast: string | undefined;
@@ -99,20 +106,28 @@ function trackIds(body: ReadableStream<Uint8Array>, onCommitted: (id: string) =>
       }
       afterCr = char === '\r';
       if (char === '\n' || char === '\r') {
-        if (line === '') {
+        if (length === 0) {
           if (blockId !== undefined) {
             chunkLast = blockId;
           }
           blockId = undefined;
-        } else if (line.startsWith('id:')) {
+        } else if (line.startsWith('id:') && length <= MAX_ID + 4) {
           const value = line.slice(3).replace(/^ /, '');
           if (!value.includes('\0')) {
             blockId = value;
           }
         }
         line = '';
+        length = 0;
       } else {
-        line += char;
+        length++;
+        if (length > maxLineLength) {
+          throw new RealtimeError('INVALID_RESPONSE', `A line of the event stream is longer than ${maxLineLength} characters`, { retryable: true, phase: 'stream' });
+        }
+        // keep the line while it is (or may become) an id line: every character so far kept, and it starts with id:
+        if (line.length === length - 1 && length <= MAX_ID + 4 && (length > 3 ? line.startsWith('id:') : 'id:'.startsWith(line + char))) {
+          line += char;
+        }
       }
     }
   };
@@ -132,7 +147,13 @@ function trackIds(body: ReadableStream<Uint8Array>, onCommitted: (id: string) =>
           controller.close();
           return;
         }
-        scan(decoder.decode(value, { stream: true }));
+        try {
+          scan(decoder.decode(value, { stream: true }));
+        } catch (error) {
+          await reader.cancel(error).catch(() => undefined);
+          controller.error(error);
+          return;
+        }
         controller.enqueue(value);
       },
       async cancel(reason) {
@@ -165,6 +186,7 @@ export function sseTransport(options: SseTransportOptions): RealtimeTransport {
   const doFetch: FetchLike = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
   return {
     name: 'sse',
+    scope: url.href,
     connect(connect: ConnectOptions): AsyncIterable<TransportMessage> {
       return run(connect);
     },
@@ -227,7 +249,7 @@ export function sseTransport(options: SseTransportOptions): RealtimeTransport {
       throw new RealtimeError('INVALID_RESPONSE', 'The answer is not an event stream', { status: response.status });
     }
     yield { type: 'open' };
-    const tracked = trackIds(response.body, (id) => connect.onPosition(id));
+    const tracked = trackIds(response.body, (id) => connect.onPosition(id), Math.max(1024, options.maxLineLength ?? 1_048_576));
     try {
       for await (const message of readEventStream(tracked.stream, connect.signal)) {
         if (message.event === 'complete') {

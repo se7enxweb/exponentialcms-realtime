@@ -28,5 +28,18 @@
 - Added: `@exponentialcms/realtime/server`: `createEventRelay()`, one upstream subscription with the server's key fanned
   out to browsers as a projection (kind and purge tags), with a replay buffer for Last-Event-ID, `reset` for positions
   older than it, heartbeats with positions, a connection limit, `authorize` and `project`.
+- Updated: Where there is no `document` the connection opens only with `autoConnect: true` or `connect()`, and the
+  Vue composables register after mount, so server rendering opens no stream and leaves no listener.
+- Updated: A refusal in the leader tab is passed to the other tabs and frees the lock, so no tab retries it in
+  turn; tabs share a connection only for the same end point and subscription.
+- Updated: A stream shorter than `stableAfterMs` is opened again after `minReconnectDelayMs` (1 s) at least; an event
+  without an id forgets the stored position, so the next reconnect counts as a gap.
+- Updated: The SSE transport keeps only `id:` lines and ends a stream with a line longer than `maxLineLength`
+  (INVALID_RESPONSE).
+- Updated: The relay compares positions as numbers when browsers resume, answers CORS for the origins of `cors`,
+  limits streams per client (`clientKey`, `maxPerClient`), drops browsers that stop reading (`maxQueuedChunks`),
+  answers 503 while its upstream is refused and tries it again after `upstreamRetryMs`, and warns without
+  `authorize` unless `audience: 'public'`.
+- Updated: `bindRevalidateTag` takes the `profile` of Next.js 16 and says it needs a request scope.
 - Added: `docs/design.md` (what the kernel, Velocity and the SDK offer, and the missing kernel pieces) and
   `docs/guide.md`.

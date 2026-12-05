@@ -78,7 +78,7 @@ function reset(): void {
 }
 
 const WS_URL = 'wss://www.example.com/api/graphql/subscribe';
-const quick = { backoff: { baseDelayMs: 1, maxDelayMs: 5 }, lingerMs: 10, batchMs: 5, visibility: null } as const;
+const quick = { backoff: { baseDelayMs: 1, maxDelayMs: 5 }, lingerMs: 10, batchMs: 5, visibility: null, autoConnect: true, minReconnectDelayMs: 1 } as const;
 
 async function collect(transport: RealtimeTransport, lastEventId?: string, until?: (messages: TransportMessage[]) => boolean): Promise<{ messages: TransportMessage[]; error: unknown; positions: string[] }> {
   const messages: TransportMessage[] = [];
@@ -244,4 +244,27 @@ test('autoTransport: the WebSocket when acknowledged, SSE for good when the upgr
   };
   const refused = await collect(autoTransport({ ws: { url: WS_URL, WebSocket: FakeSocket }, sse: new FakeTransport() }));
   assert.ok(refused.error instanceof RealtimeError && refused.error.code === 'FORBIDDEN', 'a refusal is no reason to fall back');
+});
+
+test('a stored position is used once; an event over a WebSocket without ids forgets it, so the next reconnect is a gap', async () => {
+  reset();
+  FakeSocket.behavior = (socket, message) => {
+    bridge(socket, message);
+    if (message['type'] === 'subscribe' && FakeSocket.sockets.length === 1) {
+      socket.reply({ id: '1', type: 'next', payload: { data: { contentEvents: { event: 'update', objectId: 1 } } } });
+    }
+  };
+  const realtime = createRealtime({ transport: wsTransport({ url: WS_URL, WebSocket: FakeSocket }), ...quick, lastEventId: '8.80' });
+  const calls: string[] = [];
+  realtime.register({ tags: ['c42'], invalidate: () => calls.push('gap') });
+  await waitFor(() => FakeSocket.sockets.length === 1 && realtime.status === 'open');
+  const first = FakeSocket.sockets[0]?.sent.find((m) => m['type'] === 'subscribe') as { payload: { lastEventId?: string } } | undefined;
+  assert.equal(first?.payload.lastEventId, '8.80');
+  await waitFor(() => realtime.lastEventId === undefined, 1000, 'the position is forgotten');
+  FakeSocket.sockets[0]?.drop(1006);
+  await waitFor(() => FakeSocket.sockets.length === 2 && realtime.status === 'open');
+  const second = FakeSocket.sockets[1]?.sent.find((m) => m['type'] === 'subscribe') as { payload: { lastEventId?: string } } | undefined;
+  assert.equal(second?.payload.lastEventId, undefined, 'no stale position is sent');
+  await waitFor(() => calls.length === 1, 1000, 'the gap');
+  realtime.close();
 });

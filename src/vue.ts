@@ -6,7 +6,7 @@
  *   const query = useExponentialQuery(Article, { alias });
  *   useInvalidate(query.cacheTags, () => query.refresh());
  */
-import { getCurrentScope, inject, onScopeDispose, provide, shallowRef, toValue, watch, type App, type InjectionKey, type MaybeRefOrGetter, type Ref } from 'vue';
+import { getCurrentInstance, getCurrentScope, inject, onMounted, onScopeDispose, provide, shallowRef, toValue, watch, type App, type InjectionKey, type MaybeRefOrGetter, type Ref } from 'vue';
 import type { Realtime, RealtimeStatus } from './realtime.js';
 import type { InvalidationBatch, Registration } from './registry.js';
 import type { RealtimeEvent } from './subscription.js';
@@ -80,8 +80,35 @@ function dispose(stop: () => void): void {
 }
 
 /**
+ * Starts something in the browser only: in a component after it is mounted (never during server rendering, where
+ * onMounted does not run, so nothing registers, connects or leaks), outside a component (an effect scope of yours)
+ * at once. Stops with the scope.
+ */
+function inClient(start: () => () => void): () => void {
+  let stop: (() => void) | undefined;
+  let stopped = false;
+  const end = (): void => {
+    stopped = true;
+    stop?.();
+    stop = undefined;
+  };
+  if (getCurrentInstance()) {
+    onMounted(() => {
+      if (!stopped) {
+        stop = start();
+      }
+    });
+  } else {
+    stop = start();
+  }
+  dispose(end);
+  return end;
+}
+
+/**
  * Refreshes when an event names one of these cache tags (or after a gap). The tags may be a ref or a getter; while
- * they are undefined nothing is registered. Stops with the component (the current effect scope).
+ * they are undefined nothing is registered. In a component it starts when mounted (so server rendering opens no
+ * connection), and stops with the component (the current effect scope).
  *
  * @param tags - The answer's `cacheTags`, as a ref or getter.
  * @param refresh - What to do when they are stale.
@@ -98,31 +125,33 @@ function dispose(stop: () => void): void {
  */
 export function useInvalidate(tags: MaybeRefOrGetter<readonly string[] | null | undefined>, refresh: () => unknown, options: { realtime?: Realtime } = {}): void {
   const realtime = resolve(options.realtime);
-  let registration: Registration | undefined;
-  const stopWatch = watch(
-    () => {
-      const value = toValue(tags);
-      return value ? [...value].sort().join(' ') : undefined;
-    },
-    (key) => {
-      if (key === undefined) {
-        registration?.unregister();
-        registration = undefined;
-        return;
-      }
-      const list = key === '' ? [] : key.split(' ');
-      if (registration) {
-        registration.update(list);
-      } else {
-        registration = realtime.register({ tags: list, invalidate: () => void refresh() });
-      }
-    },
-    { immediate: true },
-  );
-  dispose(() => {
-    stopWatch();
-    registration?.unregister();
-    registration = undefined;
+  inClient(() => {
+    let registration: Registration | undefined;
+    const stopWatch = watch(
+      () => {
+        const value = toValue(tags);
+        return value ? [...value].sort().join(' ') : undefined;
+      },
+      (key) => {
+        if (key === undefined) {
+          registration?.unregister();
+          registration = undefined;
+          return;
+        }
+        const list = key === '' ? [] : key.split(' ');
+        if (registration) {
+          registration.update(list);
+        } else {
+          registration = realtime.register({ tags: list, invalidate: () => void refresh() });
+        }
+      },
+      { immediate: true },
+    );
+    return () => {
+      stopWatch();
+      registration?.unregister();
+      registration = undefined;
+    };
   });
 }
 
@@ -138,7 +167,10 @@ export function useInvalidate(tags: MaybeRefOrGetter<readonly string[] | null | 
 export function useRealtimeStatus(realtime?: Realtime): Readonly<Ref<RealtimeStatus>> {
   const target = resolve(realtime);
   const status = shallowRef<RealtimeStatus>(target.status);
-  dispose(target.onStatus((next) => (status.value = next)));
+  inClient(() => {
+    status.value = target.status;
+    return target.onStatus((next) => (status.value = next));
+  });
   return status;
 }
 
@@ -151,9 +183,8 @@ export function useRealtimeStatus(realtime?: Realtime): Readonly<Ref<RealtimeSta
  * ```
  */
 export function useRealtimeEvents(listener: (event: RealtimeEvent) => void, realtime?: Realtime): () => void {
-  const stop = resolve(realtime).onEvent(listener);
-  dispose(stop);
-  return stop;
+  const target = resolve(realtime);
+  return inClient(() => target.onEvent(listener));
 }
 
 /**
@@ -165,7 +196,6 @@ export function useRealtimeEvents(listener: (event: RealtimeEvent) => void, real
  * ```
  */
 export function useRealtimeInvalidations(listener: (batch: InvalidationBatch<RealtimeEvent>) => void, realtime?: Realtime): () => void {
-  const stop = resolve(realtime).onInvalidate(listener);
-  dispose(stop);
-  return stop;
+  const target = resolve(realtime);
+  return inClient(() => target.onInvalidate(listener));
 }

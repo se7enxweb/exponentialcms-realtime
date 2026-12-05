@@ -8,7 +8,7 @@ import { createRealtime, type Realtime } from '../src/index.js';
 import { RealtimeProvider, useInvalidate, useRealtime, useRealtimeEvents, useRealtimeInvalidations, useRealtimeStatus } from '../src/react.js';
 import { FakeTransport, delay, waitFor } from './helpers.js';
 
-const quick = { batchMs: 5, lingerMs: 10, visibility: null, backoff: { baseDelayMs: 1, maxDelayMs: 5 } } as const;
+const quick = { batchMs: 5, lingerMs: 10, visibility: null, autoConnect: true, minReconnectDelayMs: 1, backoff: { baseDelayMs: 1, maxDelayMs: 5 } } as const;
 
 async function createTestRoot(): Promise<{ render(node: ReactNode): void; unmount(): void }> {
   const { GlobalRegistrator } = await import('@happy-dom/global-registrator');

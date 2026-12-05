@@ -112,7 +112,7 @@ This document has two parts: what the kernel, Velocity and the SDK offer today (
 @exponentialcms/realtime/vue        provideRealtime, useRealtime, useInvalidate, useRealtimeStatus
 @exponentialcms/realtime/tanstack   bindTanStackQuery (queryClient.invalidateQueries by tags)
 @exponentialcms/realtime/swr        bindSWR (mutate by the tags in the cache)
-@exponentialcms/realtime/next       refreshRouterOn (router.refresh), createRevalidateListener (revalidateTag)
+@exponentialcms/realtime/next       refreshRouterOn (router.refresh), bindRevalidateTag (revalidateTag)
 @exponentialcms/realtime/nuxt       bindNuxtData (refreshNuxtData by key)
 @exponentialcms/realtime/sveltekit  dependencyKeys (depends), bindSvelteKit (invalidate)
 @exponentialcms/realtime/server     createEventRelay: one upstream subscription, many browsers, no keys in browsers
@@ -124,7 +124,9 @@ every other framework is described by structural types (no Next.js, Nuxt, Svelte
 ### One connection, shared
 
 - `createRealtime()` is made once per app (per tab); every component registers with it. It connects on the first
-  registration or listener and disconnects a short while (`lingerMs`, 5 s) after the last one leaves.
+  registration or listener and disconnects a short while (`lingerMs`, 5 s) after the last one leaves. Where there is
+  no `document` (server rendering, a server process) it connects only with `autoConnect: true` or `connect()`, and
+  the Vue composables register only after mount, so a server render never opens a stream or leaves a listener.
 - Hidden tabs: after `hiddenDisconnectMs` (60 s) of `document.visibilityState === 'hidden'` the connection closes,
   freeing the PHP process; when the tab shows again it reconnects with Last-Event-ID and catches up on what the
   journal still has.
@@ -132,7 +134,9 @@ every other framework is described by structural types (no Next.js, Nuxt, Svelte
   others follow over a `BroadcastChannel`. Leadership uses the Web Locks API when present (a lock held for the
   leader's life, released by the browser when the tab closes) and otherwise a heartbeat election over the channel
   (claim, heartbeat every second, take over after three missed beats, the lower tab id wins a tie). Followers keep
-  the last event id they saw, so a new leader resumes where the old one stopped. A `SharedWorker` would do the same
+  the last event id they saw, so a new leader resumes where the old one stopped. The channel and lock names carry a
+  hash of the end point and the subscription, so only tabs with the same subscription share. A refusal (`failed`)
+  makes the leader tell the followers and leave the lock: no tab retries a refusal in turn. A `SharedWorker` would do the same
   with one more file to serve; the coordinator interface allows one later.
 
 ### Reconnect and resume
@@ -140,12 +144,17 @@ every other framework is described by structural types (no Next.js, Nuxt, Svelte
 - Backoff: full jitter, `min(maxDelayMs, baseDelayMs * 2^(attempt-1))` (the client's `backoffDelay`), defaults 500 ms
   and 30 s; never gives up for network errors, 5xx and 429 (Retry-After honored, at least the backoff). The attempt
   counter resets after a connection stayed open `stableAfterMs` (10 s) or delivered an event.
-- A normal end (the kernel's 280 s) reconnects at once with Last-Event-ID.
+- A normal end of a stream that lasted `stableAfterMs` (the kernel's 280 s) reconnects at once with Last-Event-ID; a
+  shorter one waits at least `minReconnectDelayMs` (1 s), so a server that ends streams at once cannot cause a loop.
+- An event without an id (a WebSocket before the bridge sends positions) forgets the position: resuming from an
+  older one would replay or skip, so the next reconnect counts as a gap.
 - Fatal answers stop the connection and set status `failed` with a `RealtimeError` (`code`): 400, 403
   `FORBIDDEN`, 404 `DISABLED`, 405, a GraphQL error in the stream. A 401 calls `onUnauthorized()` (refresh a
   token), then retries once.
 - The position: the SSE transport reads the events with the client's `readEventStream()` and, beside it, every
-  `id:` of the raw stream, so the heartbeat, reconnect and idle positions count too.
+  `id:` line of the raw stream, so the heartbeat, reconnect and idle positions count too. Only id lines are kept
+  (other lines are counted, not stored); a line longer than `maxLineLength` (1 MiB) ends the stream with
+  `INVALID_RESPONSE`.
 - **Gaps**: when a connection opens again and it cannot resume (no position yet, a WebSocket without ids), events
   may have been missed. `onGap: 'invalidate-all'` (the default) invalidates every registered query once; `'ignore'`
   leaves them. The first connection is not a gap (the queries were just fetched); `invalidateOnFirstConnect: true`
@@ -181,26 +190,34 @@ every other framework is described by structural types (no Next.js, Nuxt, Svelte
 |---|---|
 | React (`@exponentialcms/react` `useQuery`) | `useInvalidate(result?.cacheTags, refetch)` |
 | Vue (`useExponentialQuery`) | `useInvalidate(query.cacheTags, () => query.refresh())` |
-| TanStack Query | `bindTanStackQuery(realtime, queryClient)`: `invalidateQueries({ predicate })` over the tags of `query.meta.cacheTags` or of `query.state.data.cacheTags` |
+| TanStack Query | `bindTanStackQuery(realtime, queryClient)`: `invalidateQueries({ predicate })` over the tags of `query.meta.cacheTags` or of `query.state.data.cacheTags`; a query with neither (its `queryFn` returns only `data`) is never invalidated: return the `ClientResult`, or set `meta.cacheTags` |
 | SWR | `bindSWR(realtime, { cache, mutate })`: the keys whose cached data carries a matching `cacheTags` |
 | Next.js (client) | `refreshRouterOn(realtime, router, tags)`: `router.refresh()` when the page's tags match |
-| Next.js (server) | `createRevalidateListener({ revalidateTag })`: a long-lived Node process (or the relay) calls `revalidateTag` per tag; serverless apps keep using the signed webhook route of `@exponentialcms/next` |
-| Nuxt | `bindNuxtData(realtime, refreshNuxtData)` with `track(key, tags)` per `useAsyncData` key |
+| Next.js (server) | `bindRevalidateTag(realtime, { revalidateTag, profile })`: calls `revalidateTag(tag)` (Next.js 16: `revalidateTag(tag, profile)`) per tag. Next.js accepts it only inside a request scope, so this fits a custom server or a cache of your own; a Next.js deployment uses the signed webhook route of `@exponentialcms/next` |
+| Nuxt | `bindNuxtData(realtime, (keys) => nuxtApp.runWithContext(() => refreshNuxtData(keys)))` with `track(key, tags)` per `useAsyncData` key (the callback runs outside Nuxt's context, hence `runWithContext`) |
 | SvelteKit | `depends(...dependencyKeys(tags))` in a load; `bindSvelteKit(realtime, invalidate)` calls `invalidate(url => ...)` once per batch |
 
 ### The BFF relay (`./server`)
 
-- `createEventRelay({ client, ...subscription options })`: one upstream subscription with the server's key, fanned
+- `createEventRelay({ transport, ...subscription options })`: one upstream subscription with the server's key, fanned
   out to every browser connection as `text/event-stream` from a Web `Request -> Response` handler (Node, Next.js
   route handlers, SvelteKit, Nuxt/Nitro, Hono, edge runtimes with long responses).
 - What a browser gets is a projection: by default `{ id, event, purgeTags }` only (no names, no ids of content, no
   `data`), because the upstream runs with the key's rights, not the browser user's. The tags are opaque numbers and
   make a page refetch what it already may read.
-- Resume: a ring buffer of the last `replay` (1000) events; a browser's `Last-Event-ID` older than the buffer gets a
-  `reset` event (the browser invalidates everything once). Ids are the upstream positions, so a browser can move from
-  one relay instance to another and still resume when both saw the same journal.
-- Limits: `maxConnections` (1000; 503 with Retry-After past it), heartbeats (15 s), `maxDurationMs` (280 s, then the
-  browser reconnects), and `authorize(request)` to refuse browsers (403).
+- Resume: a ring buffer of the last `replay` (1000) events. Positions are compared as numbers (`gen.offset`): a
+  browser's `Last-Event-ID` at or after the oldest buffered one replays what came after it, also when it is not in
+  the buffer itself (a heartbeat of another relay instance); an older one gets a `reset` event (the browser
+  invalidates everything once).
+- Limits: `maxConnections` (1000; 503 with Retry-After past it), `maxPerClient` (10, keyed by `clientKey(request)`,
+  which the platform must supply: a Web Request has no socket address; 429 past it), heartbeats (15 s),
+  `maxDurationMs` (280 s, at least two heartbeats, then the browser reconnects), `maxQueuedChunks` (256: a browser
+  that stops reading is dropped and resumes when it comes back).
+- Access: `authorize(request)` (403). A same-origin GET carries no `Origin` header, so check `Sec-Fetch-Site` or a
+  session; cross-origin browsers need `cors: { origin }` (with the OPTIONS preflight), other origins get 403. Without
+  `authorize` the relay warns at start unless `audience: 'public'` says anybody may listen.
+- A refused upstream (a bad key) ends the browser streams with `event: error`, answers 503 with Retry-After, and is
+  tried again after `upstreamRetryMs` (30 s), not on every browser request.
 
 ### Security
 
@@ -220,6 +237,11 @@ every other framework is described by structural types (no Next.js, Nuxt, Svelte
 
 Kernel and Velocity:
 
+0. **Priority: the start position on every stream** (kernel, `expGraphQLSubscriptions::stream()`): send
+   `id: <position>` with the first `: subscribed` comment. A client that has not seen an event yet then knows where
+   it started and can resume after a drop without a gap; today it has a position only after the first event, the
+   first heartbeat after a skipped event, or the end of the stream. Together with item 2 (`reset` on a lost
+   position) this makes resuming exact in every case.
 1. **Position on WebSocket messages** (Velocity, `Q_WebServer_GraphQLWs::receive()`): add the last `id` to every
    `next` message, `{"id":"1","type":"next","payload":{"data":{...},"extensions":{"lastEventId":"3.1045"}}}`, and
    honor `lastEventId` in the `subscribe` payload (the kernel already reads it from the body; the bridge forwards
@@ -242,4 +264,6 @@ SDK (outside this package):
    take the id of every block, so `lastEventId` moves with the kernel's heartbeat and reconnect positions. Without
    it, `subscribe()` resumes from its last *delivered* event (correct, but it scans again) or, before the first
    event, from the end of the journal (events between two streams can be lost). This package reads the ids itself.
+   `readEventStream()` also keeps a line and an event's data without a limit: it should cap them (this package caps
+   lines at `maxLineLength` beside it).
 8. `@exponentialcms/mock`: `ContentEvent.purgeTags` and `id:` on heartbeats, as the kernel does.
