@@ -1,0 +1,179 @@
+{
+  "name": "@exponentialcms/realtime",
+  "version": "1.0.0",
+  "description": "Live updates for front ends of an Exponential site: one shared SSE or WebSocket connection per tab or per browser, resumed with Last-Event-ID, and cache-tag invalidation that refetches exactly the queries an event made stale, with adapters for React, Vue, TanStack Query, SWR, Next.js, Nuxt and SvelteKit and a server relay for back ends for front ends.",
+  "keywords": [
+    "exponential",
+    "exponential-cms",
+    "realtime",
+    "server-sent-events",
+    "websocket",
+    "graphql-sse",
+    "graphql-transport-ws",
+    "cache-invalidation",
+    "headless",
+    "typescript"
+  ],
+  "homepage": "https://github.com/se7enxweb/exponentialcms-realtime#readme",
+  "bugs": "https://github.com/se7enxweb/exponentialcms-realtime/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/se7enxweb/exponentialcms-realtime.git"
+  },
+  "license": "(GPL-2.0-or-later OR LGPL-2.1-or-later OR MIT)",
+  "author": "Exponential Foundation and 7x <info@se7enx.com>",
+  "type": "module",
+  "main": "./dist/cjs/index.js",
+  "module": "./dist/esm/index.js",
+  "types": "./dist/esm/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/esm/index.d.ts",
+        "default": "./dist/esm/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/index.d.ts",
+        "default": "./dist/cjs/index.js"
+      }
+    },
+    "./react": {
+      "import": {
+        "types": "./dist/esm/react.d.ts",
+        "default": "./dist/esm/react.js"
+      },
+      "require": {
+        "types": "./dist/cjs/react.d.ts",
+        "default": "./dist/cjs/react.js"
+      }
+    },
+    "./vue": {
+      "import": {
+        "types": "./dist/esm/vue.d.ts",
+        "default": "./dist/esm/vue.js"
+      },
+      "require": {
+        "types": "./dist/cjs/vue.d.ts",
+        "default": "./dist/cjs/vue.js"
+      }
+    },
+    "./tanstack": {
+      "import": {
+        "types": "./dist/esm/tanstack.d.ts",
+        "default": "./dist/esm/tanstack.js"
+      },
+      "require": {
+        "types": "./dist/cjs/tanstack.d.ts",
+        "default": "./dist/cjs/tanstack.js"
+      }
+    },
+    "./swr": {
+      "import": {
+        "types": "./dist/esm/swr.d.ts",
+        "default": "./dist/esm/swr.js"
+      },
+      "require": {
+        "types": "./dist/cjs/swr.d.ts",
+        "default": "./dist/cjs/swr.js"
+      }
+    },
+    "./next": {
+      "import": {
+        "types": "./dist/esm/next.d.ts",
+        "default": "./dist/esm/next.js"
+      },
+      "require": {
+        "types": "./dist/cjs/next.d.ts",
+        "default": "./dist/cjs/next.js"
+      }
+    },
+    "./nuxt": {
+      "import": {
+        "types": "./dist/esm/nuxt.d.ts",
+        "default": "./dist/esm/nuxt.js"
+      },
+      "require": {
+        "types": "./dist/cjs/nuxt.d.ts",
+        "default": "./dist/cjs/nuxt.js"
+      }
+    },
+    "./sveltekit": {
+      "import": {
+        "types": "./dist/esm/sveltekit.d.ts",
+        "default": "./dist/esm/sveltekit.js"
+      },
+      "require": {
+        "types": "./dist/cjs/sveltekit.d.ts",
+        "default": "./dist/cjs/sveltekit.js"
+      }
+    },
+    "./server": {
+      "import": {
+        "types": "./dist/esm/server.d.ts",
+        "default": "./dist/esm/server.js"
+      },
+      "require": {
+        "types": "./dist/cjs/server.d.ts",
+        "default": "./dist/cjs/server.js"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "src",
+    "docs",
+    "README.md",
+    "LICENSE",
+    "LICENSE-GPL-2.0",
+    "LICENSE-LGPL-2.1",
+    "LICENSE-MIT",
+    "CHANGELOG.md"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "node scripts/clean.mjs dist && tsc -p tsconfig.esm.json && tsc -p tsconfig.cjs.json && node scripts/cjs-package.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "pretest": "node scripts/clean.mjs build-test && tsc -p tsconfig.test.json",
+    "test": "node scripts/run-tests.mjs build-test/test",
+    "test:contract": "node scripts/clean.mjs build-test && tsc -p tsconfig.test.json && node scripts/run-tests.mjs build-test/contract",
+    "check:cjs": "node scripts/check-cjs.mjs",
+    "prepare": "npm run build",
+    "prepack": "npm run build"
+  },
+  "peerDependencies": {
+    "@exponentialcms/client": "^1.0.0",
+    "react": ">=18",
+    "vue": "^3.4.0"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    },
+    "vue": {
+      "optional": true
+    }
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@exponentialcms/client": "github:se7enxweb/exponentialcms-client#4e4501f26194c7c532eab38eff6f9b0143deeaa6",
+    "@exponentialcms/mock": "github:se7enxweb/exponentialcms-mock#f97a40adb47bb928d7c802fd28ccd57eb17fa2ac",
+    "@types/node": "^20.19.43",
+    "@types/react": "^19.3.3",
+    "eslint": "^10.16.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "@types/react-dom": "^19.3.0",
+    "@happy-dom/global-registrator": "^21.0.4",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.74.0",
+    "vue": "^3.5.47"
+  }
+}
