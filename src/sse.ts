@@ -7,7 +7,17 @@ import { parseRetryAfter, readEventStream, type FetchLike } from '@exponentialcm
 import { RealtimeError } from './errors.js';
 import { eventFromPayload, type ConnectOptions, type RealtimeTransport, type TransportMessage } from './subscription.js';
 
-/** Headers, or a function that gives them per connection (a fresh token). */
+/**
+ * Headers, or a function that gives them per connection (a fresh token).
+ *
+ * @example
+ * ```ts
+ * import type { HeadersSource } from '@exponentialcms/realtime';
+ *
+ * // called again before every reconnect, so an expired token is never sent twice
+ * const headers: HeadersSource = async () => ({ Authorization: `Bearer ${session.accessToken}` });
+ * ```
+ */
 export type HeadersSource = Record<string, string> | (() => Record<string, string> | Promise<Record<string, string>>);
 
 /**
@@ -15,6 +25,8 @@ export type HeadersSource = Record<string, string> | (() => Record<string, strin
  *
  * @example
  * ```ts
+ * import { SseTransportOptions } from '@exponentialcms/realtime';
+ *
  * const options: SseTransportOptions = {
  *   url: 'https://www.example.com/api/graphql/subscribe',
  *   headers: { 'X-Siteaccess': 'site' },
@@ -252,6 +264,10 @@ export function sseTransport(options: SseTransportOptions): RealtimeTransport {
     const tracked = trackIds(response.body, (id) => connect.onPosition(id), Math.max(1024, options.maxLineLength ?? 1_048_576));
     try {
       for await (const message of readEventStream(tracked.stream, connect.signal)) {
+        // a chunk can hold several events: none of them is passed on once the connection was aborted
+        if (connect.signal.aborted) {
+          return;
+        }
         if (message.event === 'complete') {
           break;
         }

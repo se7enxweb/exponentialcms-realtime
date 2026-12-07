@@ -162,3 +162,24 @@ test('only id lines move the position (not "id:" inside other lines); a line pas
   const long = await collect(sseTransport({ url: SUBSCRIBE, maxLineLength: 2048, fetch: async () => streamResponse([': subscribed\n\n', `data: ${'x'.repeat(1500)}`, 'y'.repeat(1000)], {}, true) }));
   assert.ok(long.error instanceof RealtimeError && long.error.code === 'INVALID_RESPONSE' && long.error.phase === 'stream');
 });
+
+test('an abort stops the events at once, also of a chunk that holds several', async () => {
+  const transport = sseTransport({
+    url: SUBSCRIBE,
+    fetch: async () =>
+      streamResponse([next('3.1', { event: 'publish', objectId: 1 }) + next('3.2', { event: 'publish', objectId: 2 }) + next('3.3', { event: 'publish', objectId: 3 })], {}, true),
+  });
+  const controller = new AbortController();
+  const ids: (string | undefined)[] = [];
+  try {
+    for await (const message of transport.connect({ ...buildSubscription(), lastEventId: undefined, signal: controller.signal, onPosition: () => undefined })) {
+      if (message.type === 'event') {
+        ids.push(message.event.id);
+        controller.abort();
+      }
+    }
+  } catch (error) {
+    assert.ok(controller.signal.aborted, `unexpected error: ${String(error)}`);
+  }
+  assert.deepEqual(ids, ['3.1']);
+});
