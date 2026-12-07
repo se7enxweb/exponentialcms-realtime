@@ -344,7 +344,7 @@ export function createRealtime(options: RealtimeOptions): Realtime {
       let delivered = false;
       let failure: RealtimeError | undefined;
       try {
-        for await (const message of transport.connect({ ...request, lastEventId: resumeFrom, signal, onPosition: (id) => setPosition(id, true) })) {
+        for await (const message of transport.connect({ ...request, lastEventId: resumeFrom, signal, onPosition: (id) => { if (!signal.aborted) setPosition(id, true); } })) {
           if (signal.aborted) {
             break;
           }
