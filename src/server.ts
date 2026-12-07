@@ -11,6 +11,10 @@ import type { RealtimeEvent, RealtimeTransport, SubscriptionOptions } from './su
  *
  * @example
  * ```ts
+ * import { apiKey, createClient } from '@exponentialcms/client';
+ * import { clientTransport } from '@exponentialcms/realtime';
+ * import { EventRelayOptions } from '@exponentialcms/realtime/server';
+ *
  * const options: EventRelayOptions = {
  *   transport: clientTransport(createClient({ url: 'https://www.example.com', auth: apiKey(process.env['EXPONENTIAL_KEY'] ?? '') })),
  *   // a same-origin GET carries no Origin header: check what the browser says about the request, or a session
@@ -147,7 +151,7 @@ export function comparePositions(a: string, b: string): number | undefined {
  * ```ts
  * // app/api/realtime/route.ts (Next.js, Node runtime), or a SvelteKit +server.ts, a Hono route, Nitro ...
  * import { apiKey, createClient } from '@exponentialcms/client';
- * import { clientTransport } from '@exponentialcms/realtime';
+ * import { clientTransport, createRealtime, sseTransport } from '@exponentialcms/realtime';
  * import { createEventRelay } from '@exponentialcms/realtime/server';
  *
  * const client = createClient({ url: 'https://www.example.com', auth: apiKey(process.env['EXPONENTIAL_PUBLIC_KEY'] ?? '') });

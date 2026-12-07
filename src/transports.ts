@@ -14,6 +14,8 @@ import { globalWebSocket, wsTransport, type WsTransportOptions } from './ws.js';
  *
  * @example
  * ```ts
+ * import { AutoTransportOptions } from '@exponentialcms/realtime';
+ *
  * const options: AutoTransportOptions = {
  *   ws: { url: 'wss://www.example.com/api/graphql/subscribe' },
  *   sse: { url: 'https://www.example.com/api/graphql/subscribe' },

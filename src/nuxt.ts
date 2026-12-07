@@ -10,6 +10,8 @@ import type { Registration } from './registry.js';
  *
  * @example
  * ```ts
+ * import { RefreshNuxtDataLike } from '@exponentialcms/realtime/nuxt';
+ *
  * const refresh: RefreshNuxtDataLike = refreshNuxtData;
  * ```
  */
@@ -52,7 +54,7 @@ export interface NuxtDataBinding {
  *
  * // a page
  * const { data } = await useAsyncData('news', () => client.execute('{ node(urlAlias: "news") { name } }'));
- * if (import.meta.client) useNuxtApp().$nuxtData.track('news', data.value?.cacheTags);
+ * if (typeof window !== 'undefined') useNuxtApp().$nuxtData.track('news', data.value?.cacheTags);
  * ```
  */
 export function bindNuxtData(realtime: Realtime, refreshNuxtData: RefreshNuxtDataLike, options: { onError?: (error: unknown) => void } = {}): NuxtDataBinding {

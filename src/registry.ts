@@ -3,7 +3,17 @@
  * events (or a gap) invalidates exactly the entries whose tags it names.
  */
 
-/** The tag every answer of the API carries and a cache clear purges. */
+/**
+ * The tag every answer of the API carries and a cache clear purges: a query registered with it is invalidated by
+ * every `clear` event.
+ *
+ * @example
+ * ```ts
+ * import { ALL_TAG } from '@exponentialcms/realtime';
+ *
+ * realtime.invalidate([ALL_TAG]); // every query that carries ez-all
+ * ```
+ */
 export const ALL_TAG = 'ez-all';
 
 const TAG = /^[a-z-]+\d*$/;
@@ -109,6 +119,8 @@ export function createBatch<TEvent = unknown>(tags: Iterable<string>, reason: In
  *
  * @example
  * ```ts
+ * import { InvalidationEntry } from '@exponentialcms/realtime';
+ *
  * const entry: InvalidationEntry = { tags: result.cacheTags, invalidate: () => void refetch() };
  * ```
  */
@@ -137,6 +149,8 @@ export interface Registration {
  *
  * @example
  * ```ts
+ * import { InvalidationRegistry, createInvalidationRegistry } from '@exponentialcms/realtime';
+ *
  * const registry: InvalidationRegistry = createInvalidationRegistry();
  * ```
  */

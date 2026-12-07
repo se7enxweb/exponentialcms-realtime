@@ -7,7 +7,17 @@ import type { Realtime } from './realtime.js';
 import type { InvalidationBatch } from './registry.js';
 import type { RealtimeEvent } from './subscription.js';
 
-/** The scheme of the dependency keys: `exponential:c312`. */
+/**
+ * The scheme of the dependency keys: `exponential:c312`. A load function that `depends()` on the key of a tag is
+ * invalidated when an event names that tag.
+ *
+ * @example
+ * ```ts
+ * import { DEPENDENCY_SCHEME } from '@exponentialcms/realtime/sveltekit';
+ *
+ * const key = `${DEPENDENCY_SCHEME}c312`; // 'exponential:c312'
+ * ```
+ */
 export const DEPENDENCY_SCHEME = 'exponential:';
 
 /**
@@ -20,10 +30,10 @@ export const DEPENDENCY_SCHEME = 'exponential:';
  * // +page.ts
  * import { dependencyKeys } from '@exponentialcms/realtime/sveltekit';
  *
- * export const load = async ({ depends }) => {
+ * export const load = async ({ depends }: { depends: (...keys: `${string}:${string}`[]) => void }) => {
  *   const result = await client.execute('{ node(urlAlias: "news") { name } }');
  *   depends(...dependencyKeys(result.cacheTags)); // exponential:ez-all, exponential:c58 ...
- *   return { node: result.data.node };
+ *   return { node: (result.data as { node: unknown }).node };
  * };
  * ```
  */
@@ -36,6 +46,8 @@ export function dependencyKeys(tags: readonly string[] | null | undefined): `exp
  *
  * @example
  * ```ts
+ * import { InvalidateLike } from '@exponentialcms/realtime/sveltekit';
+ *
  * const run: InvalidateLike = invalidate;
  * ```
  */

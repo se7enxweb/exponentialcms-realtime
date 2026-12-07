@@ -12,6 +12,10 @@ import type { RealtimeEvent } from './subscription.js';
  *
  * @example
  * ```ts
+ * import { RouterLike } from '@exponentialcms/realtime/next';
+ *
+ * import { useRouter } from 'next/navigation';
+ *
  * const router: RouterLike = useRouter();
  * ```
  */
@@ -54,6 +58,8 @@ export function refreshRouterOn(realtime: Realtime, router: RouterLike, tags: re
  *
  * @example
  * ```ts
+ * import { RevalidateProfile } from '@exponentialcms/realtime/next';
+ *
  * const profile: RevalidateProfile = 'max';
  * ```
  */
@@ -64,6 +70,7 @@ export type RevalidateProfile = string | { expire?: number; revalidate?: number;
  *
  * @example
  * ```ts
+ * import { RevalidateTagLike } from '@exponentialcms/realtime/next';
  * import { revalidateTag } from 'next/cache';
  * const drop: RevalidateTagLike = revalidateTag;
  * ```
@@ -75,6 +82,9 @@ export type RevalidateTagLike = ((tag: string) => unknown) | ((tag: string, prof
  *
  * @example
  * ```ts
+ * import { revalidateTag } from 'next/cache';
+ * import { RevalidateBindingOptions } from '@exponentialcms/realtime/next';
+ *
  * const options: RevalidateBindingOptions = { revalidateTag, prefix: 'site:', profile: 'max' };
  * ```
  */

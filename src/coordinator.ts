@@ -11,6 +11,8 @@ import type { RealtimeEvent } from './subscription.js';
  *
  * @example
  * ```ts
+ * import { CoordinatorMessage } from '@exponentialcms/realtime';
+ *
  * const message: CoordinatorMessage = { type: 'gap', reason: 'gap' };
  * ```
  */
@@ -26,7 +28,14 @@ export type CoordinatorMessage =
  *
  * @example
  * ```ts
- * coordinator.start({ lead: () => connect(), follow: () => disconnect(), message: (m) => console.log(m.type) });
+ * import type { CoordinatorHandlers } from '@exponentialcms/realtime';
+ *
+ * const handlers: CoordinatorHandlers = {
+ *   lead: () => realtime.connect(),
+ *   follow: () => realtime.disconnect(),
+ *   message: (m) => console.log(m.type),
+ * };
+ * coordinator.start(handlers);
  * ```
  */
 export interface CoordinatorHandlers {
@@ -40,6 +49,8 @@ export interface CoordinatorHandlers {
  *
  * @example
  * ```ts
+ * import { TabCoordinator, createTabCoordinator } from '@exponentialcms/realtime';
+ *
  * const coordinator: TabCoordinator = createTabCoordinator();
  * ```
  */
@@ -59,7 +70,10 @@ export interface TabCoordinator {
  *
  * @example
  * ```ts
- * const channel: BroadcastChannelLike = new BroadcastChannel('exponential-realtime');
+ * import { BroadcastChannelLike } from '@exponentialcms/realtime';
+ *
+ * // the browser's BroadcastChannel, or one of a library in a runtime without it
+ * const channel = new BroadcastChannel('exponential-realtime') as unknown as BroadcastChannelLike;
  * ```
  */
 export interface BroadcastChannelLike {
@@ -73,6 +87,8 @@ export interface BroadcastChannelLike {
  *
  * @example
  * ```ts
+ * import { LockManagerLike } from '@exponentialcms/realtime';
+ *
  * const locks: LockManagerLike | undefined = (globalThis.navigator as { locks?: LockManagerLike } | undefined)?.locks;
  * ```
  */
@@ -85,6 +101,8 @@ export interface LockManagerLike {
  *
  * @example
  * ```ts
+ * import { TabCoordinatorOptions } from '@exponentialcms/realtime';
+ *
  * const options: TabCoordinatorOptions = { name: 'shop-realtime' };
  * ```
  */

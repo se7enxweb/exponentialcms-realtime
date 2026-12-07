@@ -16,6 +16,9 @@ import type { RealtimeEvent } from './subscription.js';
  *
  * @example
  * ```ts
+ * import { inject } from 'vue';
+ * import { REALTIME_KEY } from '@exponentialcms/realtime/vue';
+ *
  * const realtime = inject(REALTIME_KEY);
  * ```
  */
@@ -46,7 +49,15 @@ export function createRealtimePlugin(realtime: Realtime): { install(app: App): v
  *
  * @example
  * ```ts
- * setup() { provideRealtime(realtime); }
+ * import { provideRealtime } from '@exponentialcms/realtime/vue';
+ *
+ * import { defineComponent } from 'vue';
+ *
+ * export default defineComponent({
+ *   setup() {
+ *     provideRealtime(realtime);
+ *   },
+ * });
  * ```
  */
 export function provideRealtime(realtime: Realtime): void {
@@ -58,6 +69,8 @@ export function provideRealtime(realtime: Realtime): void {
  *
  * @example
  * ```ts
+ * import { useRealtime } from '@exponentialcms/realtime/vue';
+ *
  * const realtime = useRealtime();
  * ```
  */
@@ -160,6 +173,9 @@ export function useInvalidate(tags: MaybeRefOrGetter<readonly string[] | null | 
  *
  * @example
  * ```ts
+ * import { computed } from 'vue';
+ * import { useRealtimeStatus } from '@exponentialcms/realtime/vue';
+ *
  * const status = useRealtimeStatus();
  * const live = computed(() => status.value === 'open');
  * ```
@@ -179,6 +195,8 @@ export function useRealtimeStatus(realtime?: Realtime): Readonly<Ref<RealtimeSta
  *
  * @example
  * ```ts
+ * import { useRealtimeEvents } from '@exponentialcms/realtime/vue';
+ *
  * useRealtimeEvents((event) => console.log(event.kind, event.tags));
  * ```
  */
@@ -192,6 +210,8 @@ export function useRealtimeEvents(listener: (event: RealtimeEvent) => void, real
  *
  * @example
  * ```ts
+ * import { useRealtimeInvalidations } from '@exponentialcms/realtime/vue';
+ *
  * useRealtimeInvalidations((batch) => { if (batch.matches(pageTags)) reload(); });
  * ```
  */

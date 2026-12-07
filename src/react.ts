@@ -34,6 +34,8 @@ export function RealtimeProvider(props: { realtime: Realtime; children?: ReactNo
  *
  * @example
  * ```tsx
+ * import { useRealtime } from '@exponentialcms/realtime/react';
+ *
  * function LiveBadge() {
  *   const realtime = useRealtime();
  *   return <span>{realtime.transportName}</span>;
@@ -53,6 +55,8 @@ export function useRealtime(): Realtime {
  *
  * @example
  * ```tsx
+ * import { useInvalidate } from '@exponentialcms/realtime/react';
+ *
  * useInvalidate(result?.cacheTags, refetch, { enabled: !preview });
  * ```
  */
@@ -113,6 +117,8 @@ export function useInvalidate(tags: readonly string[] | null | undefined, refetc
  *
  * @example
  * ```tsx
+ * import { useRealtimeStatus } from '@exponentialcms/realtime/react';
+ *
  * function LiveDot() {
  *   const status = useRealtimeStatus();
  *   return <span title={status} className={status === 'open' ? 'live' : 'offline'} />;
@@ -137,6 +143,8 @@ export function useRealtimeStatus(realtime?: Realtime): RealtimeStatus {
  *
  * @example
  * ```tsx
+ * import { useRealtimeEvents } from '@exponentialcms/realtime/react';
+ *
  * useRealtimeEvents((event) => {
  *   if (event.kind === 'publish') setNotice(`${event.event.objectId} was published`);
  * });
@@ -159,6 +167,8 @@ export function useRealtimeEvents(listener: (event: RealtimeEvent) => void, real
  *
  * @example
  * ```tsx
+ * import { useRealtimeInvalidations } from '@exponentialcms/realtime/react';
+ *
  * useRealtimeInvalidations((batch) => {
  *   if (batch.matches(pageTags)) router.refresh();
  * });

@@ -11,6 +11,8 @@ import type { InvalidationBatch } from './registry.js';
  *
  * @example
  * ```ts
+ * import { SWRCacheLike } from '@exponentialcms/realtime/swr';
+ *
  * const cache: SWRCacheLike = useSWRConfig().cache;
  * ```
  */
@@ -24,6 +26,8 @@ export interface SWRCacheLike {
  *
  * @example
  * ```ts
+ * import { SWRMutateLike } from '@exponentialcms/realtime/swr';
+ *
  * const mutate: SWRMutateLike = useSWRConfig().mutate;
  * ```
  */

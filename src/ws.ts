@@ -12,6 +12,8 @@ import { eventFromPayload, type ConnectOptions, type RealtimeTransport, type Tra
  *
  * @example
  * ```ts
+ * import { WebSocketLike } from '@exponentialcms/realtime';
+ *
  * const socket: WebSocketLike = new WebSocket('wss://www.example.com/api/graphql/subscribe', 'graphql-transport-ws');
  * ```
  */
@@ -25,7 +27,16 @@ export interface WebSocketLike {
   addEventListener(type: 'close', listener: (event: { code: number; reason: string }) => void): void;
 }
 
-/** A WebSocket constructor. */
+/**
+ * A WebSocket constructor: the global one, or one of a library (`ws` in Node.js 20, which has no global WebSocket).
+ *
+ * @example
+ * ```ts
+ * import { wsTransport, type WebSocketConstructor } from '@exponentialcms/realtime';
+ *
+ * const transport = wsTransport({ url: 'wss://www.example.com/api/graphql/subscribe', WebSocket: WebSocket as WebSocketConstructor });
+ * ```
+ */
 export type WebSocketConstructor = new (url: string, protocols?: string | string[]) => WebSocketLike;
 
 /**
@@ -33,6 +44,8 @@ export type WebSocketConstructor = new (url: string, protocols?: string | string
  *
  * @example
  * ```ts
+ * import { WsTransportOptions } from '@exponentialcms/realtime';
+ *
  * const options: WsTransportOptions = {
  *   url: 'wss://www.example.com/api/graphql/subscribe',
  *   connectionParams: async () => ({ token: await auth.accessToken() }), // a user's token, never an API key
@@ -52,6 +65,17 @@ export interface WsTransportOptions {
   allowInsecure?: boolean;
 }
 
+/**
+ * The WebSocket subprotocol the transport asks for: `graphql-transport-ws` (the protocol of graphql-ws), which
+ * Velocity speaks on `/api/graphql/subscribe`.
+ *
+ * @example
+ * ```ts
+ * import { WS_PROTOCOL } from '@exponentialcms/realtime';
+ *
+ * const socket = new WebSocket('wss://www.example.com/api/graphql/subscribe', WS_PROTOCOL);
+ * ```
+ */
 export const WS_PROTOCOL = 'graphql-transport-ws';
 
 /**

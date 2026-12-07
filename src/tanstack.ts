@@ -12,6 +12,8 @@ import type { RealtimeEvent } from './subscription.js';
  *
  * @example
  * ```ts
+ * import { TanStackQueryLike } from '@exponentialcms/realtime/tanstack';
+ *
  * const query: TanStackQueryLike = { queryKey: ['article', 'news'], meta: { cacheTags: ['c312'] }, state: { data: undefined } };
  * ```
  */
@@ -26,6 +28,8 @@ export interface TanStackQueryLike {
  *
  * @example
  * ```ts
+ * import { TanStackQueryClientLike } from '@exponentialcms/realtime/tanstack';
+ *
  * const client: TanStackQueryClientLike = queryClient;
  * ```
  */
@@ -38,6 +42,8 @@ export interface TanStackQueryClientLike {
  *
  * @example
  * ```ts
+ * import { TanStackBindingOptions } from '@exponentialcms/realtime/tanstack';
+ *
  * const options: TanStackBindingOptions = { refetchType: 'active' };
  * ```
  */

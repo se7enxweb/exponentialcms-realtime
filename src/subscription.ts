@@ -4,7 +4,18 @@
 import { tagsForEvent, type ContentEvent } from '@exponentialcms/client';
 import { cleanTags } from './registry.js';
 
-/** The core kinds of the journal, and `clear`, which a subscription gets only when it names it. */
+/**
+ * The core kinds of the journal, and `clear`, which a subscription gets only when it names it. The default of
+ * {@link SubscriptionOptions.kinds}.
+ *
+ * @example
+ * ```ts
+ * import { DEFAULT_KINDS, buildSubscription } from '@exponentialcms/realtime';
+ *
+ * // every default kind except moves
+ * const request = buildSubscription({ kinds: DEFAULT_KINDS.filter((kind) => kind !== 'move') });
+ * ```
+ */
 export const DEFAULT_KINDS: readonly string[] = ['publish', 'update', 'trash', 'delete', 'move', 'hide', 'reveal', 'mutation', 'clear'];
 
 /**
@@ -12,6 +23,8 @@ export const DEFAULT_KINDS: readonly string[] = ['publish', 'update', 'trash', '
  *
  * @example
  * ```ts
+ * import { SubscriptionOptions } from '@exponentialcms/realtime';
+ *
  * const subscription: SubscriptionOptions = {
  *   kinds: ['publish', 'update', 'trash', 'delete', 'move', 'hide', 'reveal', 'clear'],
  *   extraKinds: ['layout.publish'],  // needs [GraphQLSettings] LayoutEditor=enabled on the site
@@ -37,6 +50,8 @@ export interface SubscriptionOptions {
  *
  * @example
  * ```ts
+ * import { buildSubscription } from '@exponentialcms/realtime';
+ *
  * const { document, variables } = buildSubscription({ subtreeId: 60 });
  * ```
  */
@@ -114,6 +129,8 @@ export function buildSubscription(options: SubscriptionOptions = {}): Subscripti
  *
  * @example
  * ```ts
+ * import { RealtimeEvent } from '@exponentialcms/realtime';
+ *
  * realtime.onEvent((event: RealtimeEvent) => console.log(event.kind, event.tags, event.id));
  * ```
  */
@@ -130,6 +147,8 @@ export interface RealtimeEvent {
  *
  * @example
  * ```ts
+ * import { TransportMessage } from '@exponentialcms/realtime';
+ *
  * const message: TransportMessage = { type: 'open' };
  * ```
  */
@@ -143,6 +162,8 @@ export type TransportMessage =
  *
  * @example
  * ```ts
+ * import { buildSubscription } from '@exponentialcms/realtime';
+ *
  * for await (const message of transport.connect({ ...buildSubscription(), lastEventId: undefined, signal, onPosition: () => {} })) {
  *   console.log(message.type);
  * }
@@ -162,6 +183,8 @@ export interface ConnectOptions extends SubscriptionRequest {
  *
  * @example
  * ```ts
+ * import { RealtimeTransport, sseTransport } from '@exponentialcms/realtime';
+ *
  * const transport: RealtimeTransport = sseTransport({ url: 'https://www.example.com/api/graphql/subscribe' });
  * ```
  */
