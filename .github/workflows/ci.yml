@@ -1,4 +1,5 @@
-# Lint, typecheck, tests, build and the CommonJS check on Node 20, 22 and 24, through the shared workflow of exponentialcms-ci.
+# Lint, typecheck, tests, build, the CommonJS check and the docs on Node 20, 22 and 24, the release gates (blocking), and
+# the runtime cases in Node.js, Bun, Deno and workerd, through the shared workflows of exponentialcms-ci.
 name: CI
 
 on:
@@ -13,3 +14,8 @@ permissions:
 jobs:
   check:
     uses: se7enxweb/exponentialcms-ci/.github/workflows/package-ci.yml@main
+    with:
+      gates-blocking: true
+
+  runtimes:
+    uses: se7enxweb/exponentialcms-ci/.github/workflows/runtimes.yml@main
