@@ -69,6 +69,8 @@ resume: the connection treats it as a gap (section 5). SSE resumes exactly. Pref
 ## 4. What to subscribe to
 
 ```ts
+import { createRealtime } from '@exponentialcms/realtime';
+
 createRealtime({
   transport,
   subscription: {
@@ -95,6 +97,8 @@ server already sends only what the subscriber may read).
 - The position is in `realtime.lastEventId`. Keep it across page loads to resume there:
 
   ```ts
+  import { createRealtime } from '@exponentialcms/realtime';
+
   const realtime = createRealtime({ transport, lastEventId: sessionStorage.getItem('exp-position') ?? undefined });
   addEventListener('pagehide', () => { if (realtime.lastEventId) sessionStorage.setItem('exp-position', realtime.lastEventId); });
   ```
@@ -125,7 +129,7 @@ import { apiKey, createClient } from '@exponentialcms/client';
 import { clientTransport } from '@exponentialcms/realtime';
 import { createEventRelay } from '@exponentialcms/realtime/server';
 
-const client = createClient({ url: 'https://www.example.com', auth: apiKey(process.env.EXPONENTIAL_PUBLIC_KEY!) });
+const client = createClient({ url: 'https://www.example.com', auth: apiKey(process.env['EXPONENTIAL_PUBLIC_KEY'] ?? '') });
 export const relay = createEventRelay({
   transport: clientTransport(client),
   // a same-origin GET (what EventSource and this package send) carries no Origin header: use Sec-Fetch-Site,
@@ -159,6 +163,8 @@ export const OPTIONS = GET; // only needed with cors
 Browser side:
 
 ```ts
+import { createRealtime, sseTransport } from '@exponentialcms/realtime';
+
 const realtime = createRealtime({ transport: sseTransport({ url: '/api/realtime', method: 'GET' }) });
 ```
 
@@ -185,6 +191,8 @@ function LiveDot() {
 ### Vue with `@exponentialcms/vue`
 
 ```ts
+import { createRealtimePlugin, useInvalidate, useRealtimeStatus } from '@exponentialcms/realtime/vue';
+
 app.use(createRealtimePlugin(realtime));
 // setup()
 const query = useExponentialQuery(ArticleQuery, { alias: 'news' });
@@ -199,8 +207,11 @@ In a component the composables register after mount, so server rendering registe
 Return the `ClientResult` from the `queryFn` (its `cacheTags` are then in the data), or set `meta: { cacheTags }`:
 
 ```ts
+import { bindTanStackQuery } from '@exponentialcms/realtime/tanstack';
+
 bindTanStackQuery(realtime, queryClient);
-useQuery({ queryKey: ['news'], queryFn: () => client.execute(NewsQuery) });
+// useQuery of @tanstack/react-query (or the Vue, Solid, Svelte one)
+useTanStackQuery({ queryKey: ['news'], queryFn: () => client.execute(NewsQuery) });
 ```
 
 One `invalidateQueries({ predicate })` per batch; queries without tags are never touched. A `queryFn` that returns
@@ -210,6 +221,8 @@ tags in `meta` from the start (`meta: { cacheTags: ['ez-all', 'c58'] }`) when yo
 ### SWR
 
 ```tsx
+import { bindSWR } from '@exponentialcms/realtime/swr';
+
 const { cache, mutate } = useSWRConfig();
 useEffect(() => bindSWR(realtime, { cache, mutate }), [cache, mutate]);
 useSWR('news', () => client.execute(NewsQuery));
@@ -228,6 +241,9 @@ useSWR('news', () => client.execute(NewsQuery));
 ### Nuxt
 
 ```ts
+import { createRealtime, sseTransport } from '@exponentialcms/realtime';
+import { bindNuxtData } from '@exponentialcms/realtime/nuxt';
+
 // plugins/realtime.client.ts
 export default defineNuxtPlugin((nuxtApp) => {
   const realtime = createRealtime({ transport: sseTransport({ url: '/api/realtime', method: 'GET' }) });
@@ -236,17 +252,19 @@ export default defineNuxtPlugin((nuxtApp) => {
 });
 // a page
 const { data } = await useAsyncData('news', () => client.execute(NewsQuery));
-if (import.meta.client) useNuxtApp().$nuxtData.track('news', data.value?.cacheTags);
+if (typeof window !== 'undefined') useNuxtApp().$nuxtData.track('news', data.value?.cacheTags);
 ```
 
 ### SvelteKit
 
 ```ts
+import { bindSvelteKit, dependencyKeys } from '@exponentialcms/realtime/sveltekit';
+
 // +page.ts
-export const load = async ({ depends }) => {
+export const load = async ({ depends }: { depends: (...keys: `${string}:${string}`[]) => void }) => {
   const result = await client.execute(NewsQuery);
   depends(...dependencyKeys(result.cacheTags));
-  return { node: result.data.node };
+  return { node: (result.data as { node: unknown }).node };
 };
 // +layout.svelte
 onMount(() => bindSvelteKit(realtime, invalidate));
@@ -266,6 +284,8 @@ Pass the store of `@exponentialcms/devtools` as `devtools`: it gets `realtime.st
 `realtime.invalidate` (how many queries, for which tags) and `realtime.error` events.
 
 ```ts
+import { createRealtime } from '@exponentialcms/realtime';
+
 createRealtime({ transport, devtools: devtools.store });
 ```
 

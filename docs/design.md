@@ -32,11 +32,12 @@ This document has two parts: what the kernel, Velocity and the SDK offer today (
   `X-Exponential-Cache-Tags`: `c<object>`, `l<node>`, `pl<parent>` + `l<parent>` + `p<parent>` of every parent (both
   parents of a move), `p<node>` of every node of its paths (the record has the paths, the public fields do not), and
   `dq` for every content kind. `clear` is `ez-all`; `ping` nothing.
-- **PR #412** (open, `feature/graphql-draft-and-layout-editor`): a package kind may note `tags` with its event;
+- **Layout tags** (Exponential 6.0.15 or later, main; the feature set of `[GraphQLSettings] LayoutEditor=enabled`): a
+  package kind may note `tags` with its event;
   `layout.publish` notes `lay<layoutId>`, and every answer that shows a published layout names `lay<id>` (and the
   `lay<id>` of the layouts its linked zones show). The kind is in the schema only with `[GraphQLSettings]
   LayoutEditor=enabled`, so a subscription that names `layout_publish` on a site without it fails validation.
-- **PR #415** (open, `feature/graphql-richtext-links`): `RichText.links` adds `l<node>` and the path tags of every
+- **Rich text links** (Exponential 6.0.15 or later, main): `RichText.links` adds `l<node>` and the path tags of every
   linked location to the answer's tags, and `l<node>` / `c<object>` of ids that do not resolve, so publishing the
   target later purges the answer. An edit of an `ezurl` entry purges nothing (no tag exists for it).
 - The client's `tagsForEvent(event)` merges the server's `purgeTags` with tags computed from the ids (for servers
@@ -106,7 +107,7 @@ This document has two parts: what the kernel, Velocity and the SDK offer today (
 
 ### Shape
 
-```
+```text
 @exponentialcms/realtime            createRealtime, the registry, transports, tab coordination
 @exponentialcms/realtime/react      RealtimeProvider, useRealtime, useInvalidate, useRealtimeStatus, useRealtimeEvents
 @exponentialcms/realtime/vue        provideRealtime, useRealtime, useInvalidate, useRealtimeStatus
