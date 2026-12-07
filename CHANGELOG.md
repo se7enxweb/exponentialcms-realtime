@@ -1,7 +1,15 @@
 # Changelog
 
-## 1.0.0 (not released yet)
+## Unreleased
 
+The first release on npm. The GitHub tag v1.0.0 marks an earlier state of this work and was never published
+to npm; everything since the start of the package is listed here.
+
+- Updated: The license expression is `MIT OR LGPL-2.1-or-later OR GPL-2.0-or-later`, in that order everywhere.
+  LICENSING.md explains the choice, the texts are in the root (LICENSE-*) and in LICENSES/ with REUSE.toml, so
+  GitHub and npm both detect the licenses.
+- Added: CONTRIBUTING.md, and the release workflow: a tag `v<version>` on main publishes the package to npm with
+  provenance after the release gates (metadata, license, docs, npm pack contents, publint, Are the types wrong?).
 - Added: `createRealtime()`: one shared connection per app that connects with the first query and closes after the
   last, reconnects with full-jitter backoff (Retry-After honored), resumes with Last-Event-ID, pauses in hidden tabs,
   and reports status, errors and invalidations (also to `@exponentialcms/devtools`).
