@@ -15,6 +15,8 @@ import { buildSubscription, type RealtimeEvent, type RealtimeTransport, type Sub
  *
  * @example
  * ```ts
+ * import { RealtimeStatus } from '@exponentialcms/realtime';
+ *
  * realtime.onStatus((status: RealtimeStatus) => badge.textContent = status === 'open' ? 'live' : '');
  * ```
  */
@@ -25,6 +27,8 @@ export type RealtimeStatus = 'idle' | 'connecting' | 'open' | 'reconnecting' | '
  *
  * @example
  * ```ts
+ * import { VisibilityLike } from '@exponentialcms/realtime';
+ *
  * const visibility: VisibilityLike = document;
  * ```
  */
@@ -39,6 +43,8 @@ export interface VisibilityLike {
  *
  * @example
  * ```ts
+ * import { DevtoolsSink } from '@exponentialcms/realtime';
+ *
  * const devtools: DevtoolsSink = { addEvent: (event) => console.debug(event.type, event.message) };
  * ```
  */
@@ -51,6 +57,8 @@ export interface DevtoolsSink {
  *
  * @example
  * ```ts
+ * import { RealtimeOptions, sseTransport } from '@exponentialcms/realtime';
+ *
  * const options: RealtimeOptions = {
  *   transport: sseTransport({ url: '/api/realtime' }),
  *   subscription: { extraKinds: ['layout.publish'] },
@@ -63,7 +71,7 @@ export interface RealtimeOptions {
   /** What to subscribe to (default: every core kind and clear, with purgeTags). */
   subscription?: SubscriptionOptions;
   /** Start after this position (one kept from an earlier page). */
-  lastEventId?: string;
+  lastEventId?: string | undefined;
   /** Backoff between tries: full jitter up to `min(maxDelayMs, baseDelayMs * 2^(n-1))` (500 ms, 30 s). */
   backoff?: { baseDelayMs?: number; maxDelayMs?: number };
   /** A connection open this long resets the backoff and reconnects at once when it ends (default 10 000 ms). */
