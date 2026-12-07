@@ -51,3 +51,18 @@ to npm; everything since the start of the package is listed here.
 - Updated: `bindRevalidateTag` takes the `profile` of Next.js 16 and says it needs a request scope.
 - Added: `docs/design.md` (what the kernel, Velocity and the SDK offer, and the missing kernel pieces) and
   `docs/guide.md`.
+- Updated: The SSE transport passes on no event once its connection was aborted, also when one chunk of the stream
+  holds several events (before, the rest of that chunk still arrived after the abort; seen in Node.js, Bun, Deno and
+  workerd).
+- Added: `docs/api-reference.md`, generated from the TSDoc of every entry point by `npm run docs:api`; `npm run
+  docs:check` type-checks every TypeScript example of the README and docs/ against the built package. Every export
+  has a summary and an example.
+- Added: Runtime cases (`test/runtime/cases.mjs`) run in CI in Node.js, Bun, Deno and workerd: the SSE transport
+  over real HTTP (resuming with Last-Event-ID, backoff, `close()`, `AbortSignal`), invalidation by tags, and the
+  relay answering a Web Request.
+- Updated: The README follows the package standard (install with peers, configuration, errors, runtime
+  compatibility, security, related packages); the docs name Exponential 6.0.15 or later instead of open kernel pull
+  requests.
+- Updated: `createRealtime({ lastEventId })` accepts `undefined`, so a position read from storage
+  (`sessionStorage.getItem(...) ?? undefined`) type-checks with `exactOptionalPropertyTypes`.
+- Updated: CI runs the release gates as blocking.
