@@ -1,6 +1,6 @@
 {
   "name": "@exponentialcms/realtime",
-  "version": "1.0.0",
+  "version": "1.0.2",
   "description": "Live updates for front ends of an Exponential site: one shared SSE or WebSocket connection per tab or per browser, resumed with Last-Event-ID, and cache-tag invalidation that refetches exactly the queries an event made stale, with adapters for React, Vue, TanStack Query, SWR, Next.js, Nuxt and SvelteKit and a server relay for back ends for front ends.",
   "keywords": [
     "exponential",
@@ -146,7 +146,7 @@
     "docs:check": "node scripts/api-docs.mjs --check && node scripts/clean.mjs build-docs && node scripts/check-doc-blocks.mjs"
   },
   "peerDependencies": {
-    "@exponentialcms/client": "^1.0.0",
+    "@exponentialcms/client": "^1.0.2",
     "react": ">=18",
     "vue": "^3.4.0"
   },
@@ -164,8 +164,8 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "@exponentialcms/client": "github:se7enxweb/exponentialcms-client#4e4501f26194c7c532eab38eff6f9b0143deeaa6",
-    "@exponentialcms/mock": "github:se7enxweb/exponentialcms-mock#5e498331babf12ababc4e73041abab4a4e23fcfa",
+    "@exponentialcms/client": "^1.0.2",
+    "@exponentialcms/mock": "^1.0.2",
     "@types/node": "20.19.43",
     "@types/react": "19.3.3",
     "eslint": "10.16.0",

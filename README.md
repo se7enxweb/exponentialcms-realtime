@@ -22,9 +22,6 @@ nothing else.
 
 ## Install
 
-> Not on npm yet: until the first release, install from GitHub with
-> `npm i github:se7enxweb/exponentialcms-realtime github:se7enxweb/exponentialcms-client`.
-
 ```bash
 npm i @exponentialcms/realtime @exponentialcms/client
 ```
