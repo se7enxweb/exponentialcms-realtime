@@ -1,6 +1,6 @@
 {
   "name": "@exponentialcms/realtime",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Live updates for front ends of an Exponential site: one shared SSE or WebSocket connection per tab or per browser, resumed with Last-Event-ID, and cache-tag invalidation that refetches exactly the queries an event made stale, with adapters for React, Vue, TanStack Query, SWR, Next.js, Nuxt and SvelteKit and a server relay for back ends for front ends.",
   "keywords": [
     "exponential",
